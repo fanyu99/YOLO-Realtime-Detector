@@ -32,7 +32,9 @@ Makefile
 .ninja_log
 CMakeLists.txt.user
 CMakeLists.txt.user.*
-
+*.cache
+*.cmake_db
+examples
 
 # -----------------------------------------------------------------------------
 # 编译 / 链接产物

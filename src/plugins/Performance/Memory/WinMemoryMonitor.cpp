@@ -95,14 +95,14 @@ namespace {
     }
 
     // 整卡显存（所有进程合计），不可用返回 nullopt
-    std::optional<NvmlMemory> deviceMemory ()
+    std::optional<NvmlMemory> deviceMemory ( int deviceId )
     {
         NvmlApi& api = nvmlApi ();
         if (!api.available)
             return std::nullopt;
 
         NvmlDevice device = nullptr;
-        if (api.getHandleByIndex ( 0, &device ) != kNvmlSuccess)
+        if (api.getHandleByIndex ( static_cast<unsigned int>(deviceId), &device ) != kNvmlSuccess)
             return std::nullopt;
 
         NvmlMemory memory{};
@@ -133,31 +133,38 @@ namespace {
     }
 
     // 推理使用的 CUDA 设备 LUID
-    std::optional<LUID> cudaDeviceLuid ()
+    std::optional<LUID> cudaDeviceLuid ( int deviceId )
     {
-        static const std::optional<LUID> luid = [] () -> std::optional<LUID> {
-            CudaDriverApi& api = cudaDriverApi();
-            if (!api.available || api.init ( 0 ) != kCudaSuccess)
-                return std::nullopt;
+        CudaDriverApi& api = cudaDriverApi();
+        if (!api.available || api.init ( 0 ) != kCudaSuccess)
+            return std::nullopt;
 
-            int device = 0;
-            if (api.deviceGet ( &device, 0 ) != kCudaSuccess)
-                return std::nullopt;
+        int device = 0;
+        if (api.deviceGet ( &device, deviceId ) != kCudaSuccess)
+            return std::nullopt;
 
-            char bytes[ sizeof ( LUID ) ] = {};
-            unsigned int nodeMask = 0;
-            if (api.deviceGetLuid ( bytes, &nodeMask, device ) != kCudaSuccess)
-                return std::nullopt;
+        char bytes[ sizeof ( LUID ) ] = {};
+        unsigned int nodeMask = 0;
+        if (api.deviceGetLuid ( bytes, &nodeMask, device ) != kCudaSuccess)
+            return std::nullopt;
 
-            LUID result{};
-            std::memcpy ( &result, bytes, sizeof ( LUID ) );
-            return result;
-        }();
-        return luid;
+        LUID result{};
+        std::memcpy ( &result, bytes, sizeof ( LUID ) );
+        return result;
     }
 
-} 
+}
 
+
+void WinMemoryMonitor::setDeviceId ( int deviceId )
+{
+    if (m_deviceId == deviceId)
+        return;
+    m_deviceId = deviceId;
+    // 设备变化后需要重新选择适配器
+    m_gpuOnce.reset ();
+    m_adapter.Reset ();
+}
 
 // 内存
 quint64 WinMemoryMonitor::getTotalMemory () const
@@ -194,12 +201,14 @@ quint64 WinMemoryMonitor::getProcessMemory () const
 
 bool WinMemoryMonitor::ensureGpu () const
 {
-    std::call_once ( m_gpuOnce, [ this ] {
+    if (!m_gpuOnce)
+        m_gpuOnce.emplace ();
+    std::call_once ( *m_gpuOnce, [ this ] {
         Microsoft::WRL::ComPtr<IDXGIFactory1> factory;
         if (FAILED ( CreateDXGIFactory1 ( IID_PPV_ARGS ( &factory ) ) ))
             return;
 
-        const auto luid = cudaDeviceLuid ();
+        const auto luid = cudaDeviceLuid ( m_deviceId );
 
         Microsoft::WRL::ComPtr<IDXGIAdapter1> best;
         SIZE_T bestVram = 0;
@@ -246,7 +255,7 @@ bool WinMemoryMonitor::ensureGpu () const
 quint64 WinMemoryMonitor::getTotalGpuMemory () const
 {
     // 整卡总显存，与 Linux 端 NVML 语义一致
-    if (const auto memory = deviceMemory ())
+    if (const auto memory = deviceMemory ( m_deviceId ))
         return bytesToKb ( memory->total );
 
     if (!ensureGpu ())
@@ -264,7 +273,7 @@ quint64 WinMemoryMonitor::getTotalGpuMemory () const
 quint64 WinMemoryMonitor::getAvailableGpuMemory () const
 {
     // 整卡空闲显存需要 NVML；DXGI 只提供进程级预算，拿不到整卡空闲
-    if (const auto memory = deviceMemory ())
+    if (const auto memory = deviceMemory ( m_deviceId ))
         return bytesToKb ( memory->free );
     return 0;
 }

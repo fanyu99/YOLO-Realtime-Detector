@@ -56,9 +56,8 @@ DetectionTask
 ---
 
 ### 正在进行的更改：
-
-
-
+- 添加letterbo、nms等的测试，并将其添加到CI中进行自动化测试；
+- 修正CudaStageTimer的设计，当前每帧都会创建一对CudaEvent，后续需要将其进行复用减少创建销毁的开销
 - 添加检测结果的tableview显示以及内存占用的柱状图/扇形图
 - 添加各种测试到tests中并添加tests到CI中进行自动化测试
 
@@ -136,9 +135,6 @@ DetectionTask
 - 当前的性能配置使用 _监控级别-阶段采集点_ 的**位掩码匹配**设计，使用位掩码进行过滤配置级别没有启用的采集点
 - 当监控级别发生更改时（热路径，即运行时更改配置），进行重置窗口，重新开始采集性能数据
 - 进行对称化设计，开关性能监测都需要进行重启才能够生效
-
-- 新增示例文件夹 `examples/`，包含示例图片、视频、模型和类别名。
-- 添加QML端的一键示例检测按钮，直接使用示例的图片/模型文件进行检测
 
 - 新增 `FrameHandle` 抽象类及 `CpuFrameHandle`，并接入 `FrameSource`，统一帧句柄管理。
 - 新增 `CpuPreprocessor`，统一预处理流程；将 `DetectorError` 更名为 `DetectionError`，新增 `PreprocessFailed` 错误类型。

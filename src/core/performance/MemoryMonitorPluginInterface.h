@@ -10,6 +10,8 @@ inline constexpr auto kPerformanceMemoryMonitorPluginId = "PerformanceMemoryMoni
 // 内存监控插件接口
 class MemoryMonitorPluginInterface : public PluginInterface {
 public:
+	// 设置要监控的GPU设备（CUDA设备号）
+	virtual void setDeviceId ( int deviceId ) = 0;
 	// 获取内存快照（失败时返回std::nullopt）
 	virtual std::optional<MemorySnapshot> getMemorySnapshot ()const = 0;
 	virtual ~MemoryMonitorPluginInterface () = default;

@@ -24,7 +24,7 @@ class PerformanceApp;
 
 // 对接QML和下层的Manager
 // 把作业进度 / 结果 / 错误 / 日志回传给 QML。
-class DetectionApp : public QObject
+class DetectionApp : public QObject							   
 {
 	Q_OBJECT
 	QML_ELEMENT
@@ -107,7 +107,6 @@ public:
 	Q_INVOKABLE void setConfig(const QUrl& model_path, const QStringList& class_names, float conf_confidence, float iou_threshold, int num_threads, int device_id, int input_width, int input_height,const QString& flow_mode);
 
 	Q_INVOKABLE void onDetectClicked();							// qml 检测按钮点击
-	Q_INVOKABLE void runSampleDetection();						// 一键示例检测
 	Q_INVOKABLE void onDetectHikCameraClicked(const QString& serial, const QString& triggerMode);	// qml 海康相机检测(带序列号)
 	Q_INVOKABLE void onDetectFfmpegDeviceClicked(const QString& deviceName, const QString& formatName = QString());	// qml Ffmpeg设备检测(带设备名)
 	Q_INVOKABLE void  hikDevices() ;				// 枚举在线海康相机(供选择对话框填列表)
@@ -173,8 +172,6 @@ private:
 	AppError mapDetectionErrortoAppError(const DetectionError& error) const;	// 检测器错误 -> 应用层错误
 	// 由文件路径构造帧源描述，识别失败的设置为单图
 	FrameSourceDescription makeFileDescription(QStringView path) const;
-	// 获取示例资源根目录
-	QString samplesRoot() const;
 	// 触发模式字符串 -> 枚举（无效值回退 Off +记警告）
 	CameraTriggerMode str2TriggerMode( QStringView str ) const;
 

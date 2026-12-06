@@ -9,6 +9,7 @@ class PerformanceMemoryMonitorPlugin final : public QObject, public MemoryMonito
 public:
 	PerformanceMemoryMonitorPlugin ();
 	~PerformanceMemoryMonitorPlugin () override = default;
+	void setDeviceId ( int deviceId ) override;
 	std::optional<MemorySnapshot> getMemorySnapshot ()const override;
 	QString pluginId () const override;
 private:
