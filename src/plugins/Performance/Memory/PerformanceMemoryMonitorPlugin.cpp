@@ -14,6 +14,11 @@ PerformanceMemoryMonitorPlugin::PerformanceMemoryMonitorPlugin ()
 {
 }
 
+void PerformanceMemoryMonitorPlugin::setDeviceId ( int deviceId ) {
+	if (m_monitor)
+		m_monitor->setDeviceId ( deviceId );
+}
+
 std::optional<MemorySnapshot> PerformanceMemoryMonitorPlugin::getMemorySnapshot ()const {
 	MemorySnapshot snapshot;
 	if (m_monitor)

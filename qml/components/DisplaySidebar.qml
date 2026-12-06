@@ -5,18 +5,14 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 
-// ============================================================================
 //  左侧常驻配置栏
-//  当前配置 / 颜色-类别图例 / 结果保存 / 状态栏 / 检测控制。
-//  theme 与检测后端由外部注入，组件不依赖全局单例名。
-// ============================================================================
 Frame {
     id: root
 
     property var theme: null
     property var app: null
 
-    // ---- 状态栏(与日志同源：订阅 Logger.messageLogged) ----
+    // ---- 状态栏 ----
     property int statusLevel: 1
     property string statusText: "就绪"
     property string statusTime: ""
@@ -55,7 +51,7 @@ Frame {
             Layout.fillHeight: true
             orientation: Qt.Vertical
 
-            // ---- 当前配置：弹性块之一，与保存块平分侧栏剩余高度 ----
+            // ---- 当前配置 ----
             Rectangle {
                 SplitView.fillWidth: true
                 SplitView.fillHeight: true
@@ -138,7 +134,6 @@ Frame {
                                     }
                                 ]
 
-                                // 根用 Column(位置器)：高度随换行后的内容自适应
                                 delegate: Column {
                                     required property var modelData
                                     width: parent.width
@@ -359,13 +354,6 @@ Frame {
                         onClicked: isBusy ? root.app.cancelCurrentJob() : root.app.onDetectClicked()
                     }
 
-                    // 一键示例检测
-                    Button {
-                        text: "示例检测"
-                        Layout.fillWidth: true
-                        enabled: !root.app.busy
-                        onClicked: root.app.runSampleDetection()
-                    }
                     Item {
                         Layout.bottomMargin: 5
                     }

@@ -29,7 +29,7 @@
 - [许可证](#许可证)
 
 ## 当前完成
-- 创建了统一的基于QT的插件系统，使用统一的抽象接口PluginInterface作为所有插件的基类：
+- 创建了统一的基于QT的插件模块化设计，使用统一的抽象接口PluginInterface作为所有插件的基类：（仍未完成真正的插件系统，后续需要进行完善**版本号、编译期枚举等问题**）
     1. 创建了FrameSourcePluginInterface，作为所有帧源插件的基类,然后创建了HikFrameSourcePlugin海康相机插件类；
     1. 创建了MemoryMonitorPluginInterface，作为内存监控插件的基类，创建了MemoryMonitorPlugin内存监控插件类，
     其中，分为WinMemoryMonitor和LinuxMemoryMonitor两个子类，共同继承MemoryMonitor这个抽象类；
@@ -48,7 +48,6 @@
 - 接通 fallback 信号和配置自愈。需要回退的错误由 Worker 重建 CPU 会话并向上同步，普通输入错误只影响当前任务。
 - 完成实时预览、有限容量的历史结果回看、任务取消，以及带检测框的图片/视频保存。
 - 新增非模态的性能监控页，显示整体统计、阶段耗时和日志。主界面目前也保留 LogView。
-- 新增一键示例检测，从程序目录下的 `examples/` 读取图片和模型。构建时会在该目录存在的情况下复制示例资源。
 
 ## 技术栈
 
@@ -151,7 +150,6 @@ GPU 图片：CPU BGR 帧 -> Session 上传显存 -> BGR CUDA kernel -> GpuDetect
 │       ├── Hik/           # 海康相机帧源插件
 │       └── Performance/   # 性能插件与 Windows/Linux 内存监控器
 ├── qml/                  # 主界面、配置/设备对话框、性能与日志视图
-├── examples/             # 可选示例图片和模型，构建时复制到程序目录
 ├── tests/                # Qt Test 测试
 └── docs/
     ├── ARCHITECTURE.md   # 架构说明
@@ -224,7 +222,7 @@ cmake --build out/build/release --parallel
 
 ### 运行库部署
 
-Release 构建的主程序位于 `out/build/release/YOLO.exe`，Debug 构建位于 `out/build/debug/YOLO.exe`。运行所需的 OpenCV、ONNX Runtime 以及启用时的 CUDA/cuDNN、MVS 运行库会按配置复制到可执行文件旁；海康和性能插件分别部署在 `plugins/framesource/` 与 `plugins/performance/` 子目录。仓库存在 `examples/` 时，示例资源也会复制到程序目录。应用配置保存在程序目录的 `settings/app.json`。CUDA 与 MVS 运行库部署会探测厂商安装位置（`CUDA_PATH`、`CUDNN_PATH`、`C:\Program Files\...\MVS\Runtime`），未找到时会给出警告。分发构建目录前，请确认目标机器具备所需运行库和硬件条件。
+Release 构建的主程序位于 `out/build/release/YOLO.exe`，Debug 构建位于 `out/build/debug/YOLO.exe`。运行所需的 OpenCV、ONNX Runtime 以及启用时的 CUDA/cuDNN、MVS 运行库会按配置复制到可执行文件旁；海康和性能插件分别部署在 `plugins/framesource/` 与 `plugins/performance/` 子目录。应用配置保存在程序目录的 `settings/app.json`。CUDA 与 MVS 运行库部署会探测厂商安装位置（`CUDA_PATH`、`CUDNN_PATH`、`C:\Program Files\...\MVS\Runtime`），未找到时会给出警告。分发构建目录前，请确认目标机器具备所需运行库和硬件条件。
 
 ### 测试
 
@@ -237,7 +235,7 @@ ctest --test-dir out/build/release --output-on-failure
 ## 使用与配置
 
 1. 启动 `YOLO.exe`，通过 `修改配置` 选择 ONNX 模型，填写类别名、阈值、输入尺寸、线程数以及 CUDA 设备/模式。修改检测配置前需要先停止检测。
-2. 选择单文件或混合批量文件，也可以通过 FFmpeg 设备对话框选择普通摄像头，或选择海康设备和触发模式。示例文件存在时，`示例检测` 会应用示例配置并运行示例图片。
+2. 选择单文件或混合批量文件，也可以通过 FFmpeg 设备对话框选择普通摄像头，或选择海康设备和触发模式。
 3. 通过上一个、下一个、回到实时查看历史结果。回看缓冲不会主动暂停推理；停止检测可以取消当前流或批量任务。
 4. 点击 `性能监控` 打开非模态的统计与日志窗口。需要观察阶段耗时时切换到 Detailed 或 Full。
 5. 需要保存结果时，启用 `保存推理结果` 并选择输出目录。
@@ -247,8 +245,6 @@ ctest --test-dir out/build/release --output-on-failure
 ## 模型与输出
 
 当前解析器针对单个 float32 NCHW 输入 `[1, 3, H, W]` 和 `[1, 4 + 类别数, 锚点数]` 输出的 YOLO 检测模型。类别数和锚点数从输出形状推导。其他检测头格式、分割、姿态模型或带内置 NMS 的导出模型，需要修改解析逻辑。类别名顺序必须与训练一致。
-
-示例按钮读取程序旁的 `examples/images/1 (369).jpg` 和 `examples/models/african-wildlife_best.onnx`。目前使用文件系统中的示例资源，旧的 `resources/images.qrc` 路径不再是这里的使用方式。请检查本地或部署目录是否包含这些文件。
 
 带检测框的结果保存在 `<所选目录>/detection_results/` 下，图片为 `.jpg`，视频为 `.mp4`。这些文件用于结果回看，不包含训练标签和评估指标。写入失败会记录错误并停止当前任务的保存，检测继续进行。
 
@@ -262,7 +258,6 @@ ctest --test-dir out/build/release --output-on-failure
 | GPU 模式回退 | 检查编译支持、CUDA/cuDNN/ORT 运行库兼容性、GPU 架构和 fallback 日志 |
 | 没有阶段统计 | Basic 只采集端到端数据，切换 Detailed/Full 并运行检测 |
 | 无法切换监控开关 | Off 与启用状态之间的切换需要重启；相关设置通过统一配置文件保存 |
-| 示例检测没有结果 | 检查程序旁 `examples/` 下是否存在图片和模型 |
 | 框位置或类别不正确 | 检查模型检测头、输入尺寸、类别顺序以及预处理警告 |
 
 ## 许可证

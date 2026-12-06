@@ -38,6 +38,8 @@ PerformanceApp::PerformanceApp ( const PerformanceConfig& config, QObject* paren
 	m_monitor.reset ( concrete );
 	// 借用内存监控插件（如果未加载，nullptr）
 	m_memoryMonitor = PluginManager::instance ()->getMemoryMonitorPlugin (QString::fromLatin1 ( kPerformanceMemoryMonitorPluginId ) );
+	if (m_memoryMonitor)
+		m_memoryMonitor->setDeviceId ( m_memoryDeviceId );
 	connect ( concrete, &PerformanceMonitor::snapshotReady,
 		this, &PerformanceApp::onSnapshotReady );
 	connect ( this, &PerformanceApp::errorOccurred,
@@ -80,6 +82,12 @@ void PerformanceApp::setConfig ( const PerformanceConfig& config ) {
 
 IPerformanceMonitor* PerformanceApp::monitor () {
 	return m_monitor.get ();
+}
+
+void PerformanceApp::setDeviceId ( int deviceId ) {
+	m_memoryDeviceId = deviceId;
+	if (m_memoryMonitor)
+		m_memoryMonitor->setDeviceId ( deviceId );
 }
 
 void PerformanceApp::setLevelIndex ( int level ) {

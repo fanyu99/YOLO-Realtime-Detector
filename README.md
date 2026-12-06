@@ -39,7 +39,6 @@ The current build scripts target Windows x64 and include Windows library and DLL
 - CPU fallback for errors that request recovery, with configuration and warning updates passed back to QML. Invalid inputs remain task errors rather than a reason to switch every job to CPU.
 - Live preview, bounded result review, cancellation, and optional annotated image/video saving.
 - A separate non-modal performance window with a log view, overall frame statistics, and stage timings. The main window also retains a log view.
-- A one-click example action that resolves sample files from the executable's `examples/` directory. The build copies this directory when it exists.
 
 ## Technology stack
 
@@ -129,7 +128,6 @@ The startup report interval is 300 ms. Changing between enabled levels or changi
 │       ├── Hik/           # Hikvision camera frame-source plugin
 │       └── Performance/   # Performance plugin and Windows/Linux memory monitors
 ├── qml/                  # Main window, dialogs, performance and log views
-├── examples/             # Optional sample image/model, copied beside the executable
 ├── tests/                # Qt Test sources
 └── docs/
     ├── ARCHITECTURE.md
@@ -202,7 +200,7 @@ cmake --build out/build/release --parallel
 
 ### Runtime deployment
 
-The Release executable is written to `out/build/release/YOLO.exe`; the Debug executable is written to `out/build/debug/YOLO.exe`. OpenCV and ONNX Runtime DLLs, plus CUDA/cuDNN and MVS runtimes when enabled and found, are copied beside the executable. The Hikvision and performance plugins are deployed under `plugins/framesource/` and `plugins/performance/`. If `examples/` exists, it is copied beside the executable as well. The application reads and persists settings in `settings/app.json` beside the executable. CUDA and MVS deployment probe standard vendor locations (`CUDA_PATH`, `CUDNN_PATH`, `C:\Program Files\...\MVS\Runtime`) and warn when none is found. Check runtime dependencies and hardware requirements before distributing the build directory.
+The Release executable is written to `out/build/release/YOLO.exe`; the Debug executable is written to `out/build/debug/YOLO.exe`. OpenCV and ONNX Runtime DLLs, plus CUDA/cuDNN and MVS runtimes when enabled and found, are copied beside the executable. The Hikvision and performance plugins are deployed under `plugins/framesource/` and `plugins/performance/`. The application reads and persists settings in `settings/app.json` beside the executable. CUDA and MVS deployment probe standard vendor locations (`CUDA_PATH`, `CUDNN_PATH`, `C:\Program Files\...\MVS\Runtime`) and warn when none is found. Check runtime dependencies and hardware requirements before distributing the build directory.
 
 ### Tests
 
@@ -215,7 +213,7 @@ Test sources live in `tests/` and are tracked in git. Keep large test videos and
 ## Usage and configuration
 
 1. Open `YOLO.exe` and use `修改配置` to select an ONNX model, ordered class names, thresholds, input size, thread count, and CUDA device/mode. Stop detection before changing detector configuration.
-2. Select a file or a mixed batch, use the FFmpeg device dialog for an ordinary camera, or select a Hikvision camera and trigger mode. `示例检测` applies the example configuration and runs its image if the required sample files are present.
+2. Select a file or a mixed batch, use the FFmpeg device dialog for an ordinary camera, or select a Hikvision camera and trigger mode.
 3. Review results with Previous, Next, and Follow live. Reviewing buffered results does not intentionally block inference. Stop detection to cancel an active stream or batch.
 4. Open `性能监控` for the non-modal statistics/log window. Use Detailed or Full to inspect the available stage samples.
 5. Enable `保存推理结果` and choose an output directory if annotated output is needed.
@@ -225,8 +223,6 @@ Detector configuration includes model path, class-name order, confidence and IoU
 ## Model contract and output
 
 Use a YOLO detection ONNX model with one float32 NCHW input `[1, 3, H, W]` and output `[1, 4 + class_count, anchor_count]`. The parser derives class and anchor counts from that output. Models with a different head layout, segmentation masks, pose outputs, or integrated NMS require parser changes. Class names must match training order.
-
-The example action expects `examples/images/1 (369).jpg` and `examples/models/african-wildlife_best.onnx` beside the executable. The sample is loaded from files rather than the old `resources/images.qrc` layout. Check that the files are available in your checkout or deployment.
 
 Annotated images and videos are written below `<selected directory>/detection_results/` as `.jpg` and `.mp4`. This output is for visual review; it does not contain training labels or evaluation metrics. A write failure is reported and disables saving for that task while detection continues.
 
@@ -250,7 +246,6 @@ See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for development notes. Its opening s
 | GPU mode falls back | Check Toolkit/build support, CUDA/cuDNN/ORT runtime compatibility, GPU architecture, and the fallback log |
 | No stage rows in monitoring | Basic only collects end-to-end data; select Detailed/Full and run a job |
 | Off/On change does not apply | Startup monitor selection requires restart and currently comes from source configuration |
-| No example result | Verify the image/model files under `examples/` beside the executable |
 | Shifted boxes or wrong classes | Check model head format, input dimensions, class order, and preprocessing warnings |
 
 ## License

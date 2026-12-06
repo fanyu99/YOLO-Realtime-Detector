@@ -62,14 +62,6 @@ namespace {
 	constexpr int kStartTimeoutMs = 120000;		// 模型加载 + 预热超时
 	constexpr int kJobTimeoutMs = 15 * 60 * 1000;	// 单个视频任务超时
 	constexpr int kReportIntervalMs = 100;		// 性能快照上报间隔
-
-	QString testSourceDir() {
-#ifdef QT_TESTCASE_SOURCEDIR
-		return QStringLiteral( QT_TESTCASE_SOURCEDIR );
-#else
-		return QString();
-#endif
-	}
 }
 
 // 测试用的最小 Overlay：只负责驱动真实的 OverlayTextureSource，
@@ -356,23 +348,8 @@ bool test_display_matrix::makeVideo( const QSize& size, const QString& path, QSt
 		return false;
 	}
 
-	// 优先用仓库里的示例图做背景；找不到就用合成的移动色块
-	cv::Mat base;
-	QStringList candidates;
-	candidates << QCoreApplication::applicationDirPath() + QStringLiteral( "/examples/images/1 (369).jpg" );
-	if (!testSourceDir().isEmpty())
-		candidates << testSourceDir() + QStringLiteral( "/../../examples/images/1 (369).jpg" );
-	for (const QString& candidate : candidates) {
-		if (candidate.isEmpty() || !QFileInfo::exists( candidate ))
-			continue;
-		base = cv::imread( candidate.toStdString() );
-		if (!base.empty())
-			break;
-	}
-	if (base.empty())
-		base = cv::Mat( h, w, CV_8UC3, cv::Scalar( 30, 30, 30 ) );
-	else
-		cv::resize( base, base, cv::Size( w, h ) );
+	// 用合成的移动色块做背景
+	cv::Mat base = cv::Mat( h, w, CV_8UC3, cv::Scalar( 30, 30, 30 ) );
 
 	// 放大 1.2 倍，逐帧裁切形成平移动画，避免画面完全静止
 	cv::Mat panned;

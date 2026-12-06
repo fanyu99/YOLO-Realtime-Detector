@@ -71,6 +71,9 @@ public:
 	// 借用监测器
 	IPerformanceMonitor* monitor ();
 
+	// 设置内存监控的GPU设备
+	void setDeviceId ( int deviceId );
+
 	// 快照属性 getter
 	PerformanceSnapshot snapshot () const { return m_snapshot; }
 	PerformanceSnapshot overallSnapshot () const { return m_overallSnapshot; }
@@ -138,6 +141,7 @@ private:
 
 	// 借用插件指针
 	MemoryMonitorPluginInterface* m_memoryMonitor = nullptr;
+	int m_memoryDeviceId = 0;	// 内存监控的CUDA设备号
 	MemorySnapshot m_memorySnapshot;	// 最近一次内存采样
 	MemoryOverallStatistics m_overallMemorySnapshot;	// 本次运行累计的内存汇总
 	bool m_memoryErrorReported = false;	// 快照生成失败提示一次

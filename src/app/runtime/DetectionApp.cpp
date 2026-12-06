@@ -111,10 +111,12 @@ DetectionApp* DetectionApp::create ( QQmlEngine* qmlEngine, QJSEngine* jsEngine 
 	return app;
 }
 
-// 同步性能监测器的 CPU/GPU 模式
+// 同步性能监测器的 CPU/GPU 模式与推理设备
 void DetectionApp::syncPerfMode () {
-	if (m_performanceApp)
+	if (m_performanceApp) {
 		m_performanceApp->setFlowModeTexts ( m_config.preferredModeText (), m_config.effectiveModeText () );
+		m_performanceApp->setDeviceId ( m_config.device_id );
+	}
 }
 
 // 借用监测器，需要在初始化的时候进行注入
@@ -138,7 +140,7 @@ void DetectionApp::onFallbackOccurred ( const DetectionError& error ) {
 	if (error.errorCode == DetectionErrorCode::FallbackRequested) {
 		Logger::instance ()->warning ( QStringLiteral ( "[DetectionApp]: 检测器已触发 fallback 自愈，当前模式已切换为 CPU 模式" ) );
 		m_config.active_mode = FlowMode::CPU;	// 自愈为 CPU 模式
-		syncPerfMode (); // 同步性能监测器的 CPU/GPU 模式
+		syncPerfMode (); // 同步性能监测器的 CPU/GPU 模式与推理设备
 		emit configChanged ();
 	}
 }
@@ -294,48 +296,6 @@ void DetectionApp::onDetectClicked () {
 
 	m_progress = 0.0f;
 	setState ( m_currentJobId, false, true );
-}
-
-// 获取示例资源根目录
-QString DetectionApp::samplesRoot () const {
-	return QCoreApplication::applicationDirPath () + QStringLiteral ( "/examples" );
-}
-
-// qml侧调用: 一键示例检测。
-void DetectionApp::runSampleDetection () {
-	const QString root = samplesRoot ();
-	if (!QFileInfo::exists ( root )) {
-		reportError ( AppError ( QStringLiteral ( "[DetectionApp]: 示例资源目录不存在: " ) + root, AppErrorCode::InvalidFilePath ) );
-		return;
-	}
-
-	// 示例文件路径
-	const QUrl sampleImage = QUrl::fromLocalFile ( root + QStringLiteral ( "/images/1 (369).jpg" ) );
-	const QUrl sampleModel = QUrl::fromLocalFile ( root + QStringLiteral ( "/models/african-wildlife_best.onnx" ) );
-
-	// 类别名
-	const QStringList sampleClasses{ QStringLiteral ( "buffalo" ), QStringLiteral ( "elephant" ),
-									 QStringLiteral ( "rhino" ), QStringLiteral ( "zebra" ) };
-
-	// 示例配置
-	DetectorConfig sample = m_config;
-	sample.model_path = std::filesystem::path ( sampleModel.toLocalFile ().toStdWString () );
-	if (sample.class_names.isEmpty ())
-		sample.class_names = sampleClasses;
-	if (sample.conf_threshold <= 0.0f || sample.conf_threshold >= 1.0f)
-		sample.conf_threshold = 0.25f;
-	if (sample.iou_threshold <= 0.0f || sample.iou_threshold >= 1.0f)
-		sample.iou_threshold = 0.45f;
-
-	setFilePath ( sampleImage );
-	setConfig ( sample );			// 应用成功才提交
-	if (m_config.model_path != sample.model_path || !m_config.isValid ()) {
-		Logger::instance ()->warning ( QStringLiteral ( "[DetectionApp]: 示例配置未能应用，已取消示例检测" ) );
-		return;
-	}
-	Logger::instance ()->info ( QStringLiteral ( "[DetectionApp]: 示例检测: " ) + sampleImage.toLocalFile () );
-	// 进行检测
-	onDetectClicked ();
 }
 
 // qml侧调用: 海康相机检测
@@ -641,7 +601,7 @@ void DetectionApp::applyDetectorConfig ( const DetectorConfig& config, bool pers
 	const bool clsChanged = (m_config.class_names != config.class_names);
 
 	this->m_config = config;
-	syncPerfMode ();  // 同步性能监测器的 CPU/GPU 模式
+	syncPerfMode ();  // 同步性能监测器的 CPU/GPU 模式与推理设备
 	if (pathChanged)
 		emit modelPathChanged ();
 	if (clsChanged)
@@ -995,7 +955,7 @@ void DetectionApp::onJobSaved ( quint64 jobId, QStringView dir, int fileCount ) 
 // 检测器按模型对齐配置尺寸，自愈
 void DetectionApp::onConfigAdjusted ( const DetectorConfig& config ) {
 	this->m_config = config;
-	syncPerfMode ();  // 同步性能监测器的 CPU/GPU 模式
+	syncPerfMode ();  // 同步性能监测器的 CPU/GPU 模式与推理设备
 	emit configChanged ();
 	Logger::instance ()->info ( QStringLiteral ( "[DetectionApp]: 配置已按模型对齐 -> " ) + configSummary () );
 }

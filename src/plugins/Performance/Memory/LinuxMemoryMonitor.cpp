@@ -57,7 +57,6 @@ using NvmlDevice = void*;
 struct NvmlApi {
     QLibrary library;
     int ( *init ) () = nullptr;
-    int ( *getCount ) ( unsigned int* ) = nullptr;
     int ( *getHandleByIndex ) ( unsigned int, NvmlDevice* ) = nullptr;
     int ( *getMemoryInfo ) ( NvmlDevice, NvmlMemory* ) = nullptr;
     int ( *getComputeRunningProcesses ) ( NvmlDevice, unsigned int*, NvmlProcessInfo* ) = nullptr;
@@ -77,13 +76,12 @@ void loadNvml ( NvmlApi& api )
         return;
 
     api.init = resolve<decltype ( api.init )> ( api.library, "nvmlInit_v2" );
-    api.getCount = resolve<decltype ( api.getCount )> ( api.library, "nvmlDeviceGetCount_v2" );
     api.getHandleByIndex = resolve<decltype ( api.getHandleByIndex )> ( api.library, "nvmlDeviceGetHandleByIndex_v2" );
     api.getMemoryInfo = resolve<decltype ( api.getMemoryInfo )> ( api.library, "nvmlDeviceGetMemoryInfo" );
     api.getComputeRunningProcesses = resolve<decltype ( api.getComputeRunningProcesses )> (
         api.library, "nvmlDeviceGetComputeRunningProcesses" );
 
-    if (!api.init || !api.getCount || !api.getHandleByIndex || !api.getMemoryInfo)
+    if (!api.init || !api.getHandleByIndex || !api.getMemoryInfo)
         return;
     if (api.init () != kNvmlSuccess)
         return;
@@ -99,7 +97,17 @@ NvmlApi& nvmlApi ()
     return api;
 }
 
-} 
+}
+
+void LinuxMemoryMonitor::setDeviceId ( int deviceId )
+{
+    if (m_deviceId == deviceId)
+        return;
+    m_deviceId = deviceId;
+    // 设备变化后需要重新解析NVML句柄
+    m_gpuOnce.reset ();
+    m_device = nullptr;
+}
 
 quint64 LinuxMemoryMonitor::getTotalMemory () const
 {
@@ -125,30 +133,17 @@ quint64 LinuxMemoryMonitor::getProcessMemory () const
 
 bool LinuxMemoryMonitor::ensureGpu () const
 {
-    std::call_once ( m_gpuOnce, [ this ] {
+    if (!m_gpuOnce)
+        m_gpuOnce.emplace ();
+    std::call_once ( *m_gpuOnce, [ this ] {
         NvmlApi& api = nvmlApi ();
         if (!api.available)
             return;
 
-        unsigned int count = 0;
-        if (api.getCount ( &count ) != kNvmlSuccess)
+        NvmlDevice device = nullptr;
+        if (api.getHandleByIndex ( static_cast<unsigned int>(m_deviceId), &device ) != kNvmlSuccess)
             return;
-
-        unsigned long long bestTotal = 0;
-        for (unsigned int i = 0; i < count; ++i) {
-            NvmlDevice device = nullptr;
-            if (api.getHandleByIndex ( i, &device ) != kNvmlSuccess)
-                continue;
-
-            NvmlMemory memory{};
-            if (api.getMemoryInfo ( device, &memory ) != kNvmlSuccess)
-                continue;
-            // 取最大显存的GPU
-            if (memory.total > bestTotal) {
-                bestTotal = memory.total;
-                m_device = device;
-            }
-        }
+        m_device = device;
         } );
 
     return m_device != nullptr;

@@ -443,17 +443,6 @@ endif()
 # -----------------------------------------------------------------------------
 yolo_deploy_runtime_dlls(${PROJECT_NAME})
 
-# 示例资源部署：examples/（示例图片 + 示例模型）随构建同步到 exe 目录，
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/examples")
-    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/examples"
-            $<TARGET_FILE_DIR:${PROJECT_NAME}>/examples
-        COMMENT "Deploying examples/ (sample images + models) next to ${PROJECT_NAME}.exe"
-    )
-    message(STATUS "成功找到示例资源目录： ${CMAKE_CURRENT_SOURCE_DIR}/examples")
-endif()
-
 # 应用配置部署：settings/（app.json）随构建同步到 exe 目录，
 # main.cpp 优先从 exe 目录查找 settings/app.json，这样无论从 IDE 还是
 # 命令行启动（工作目录各不相同）都能读到同一份配置。

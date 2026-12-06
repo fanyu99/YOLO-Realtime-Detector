@@ -42,7 +42,7 @@ Item {
                 if (!panel.available || !panel.snapshot)
                     return 0;
                 const total = panel.snapshot.totalMemory;
-                return total > 0 ? Math.min(1, panel.snapshot.processMemory / total) : 0;
+                return total > 0 ? Math.min(1, (total - panel.snapshot.availableMemory) / total) : 0;
             }
             readonly property string centerText: panel.available
                 ? "内存占用 " + Math.round(percent * 100) + "%" : "内存不可用"
@@ -131,7 +131,7 @@ Item {
                 if (!panel.available || !panel.snapshot)
                     return 0;
                 const total = panel.snapshot.totalGpuMemory;
-                return total > 0 ? Math.min(1, panel.snapshot.processGpuMemory / total) : 0;
+                return total > 0 ? Math.min(1, (total - panel.snapshot.availableMemory) / total) : 0;
             }
             readonly property string centerText: panel.available
                 ? "显存占用 " + Math.round(percent * 100) + "%" : "显存不可用"
