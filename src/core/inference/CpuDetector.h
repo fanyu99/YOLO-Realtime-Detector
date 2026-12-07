@@ -33,7 +33,7 @@ public:
 	// 预热：用假输入跑若干次 Run , 失败时填入warnings，不影响后续检测
 	bool warmup( int iterations = 3 );
 	// 纯推理：接收预处理结果(NCHW blob)，执行 ORT Run
-	// 成功返回 true，输出张量数据拷贝到 outData，输出 shape 拷贝到 outShape(供上层反推解析维度)
+	// 成功返回 true，输出张量数据拷贝到 outData，输出 shape 拷贝到 outShape
 	// 失败返回 false，原因通过 lastError() 获取
 	bool infer( const CpuPreprocessResult& preprocessed, std::vector<float>& outData, std::vector<int64_t>&outShape );
 	// 当前推理输入尺寸(已按模型自动对齐)，供预处理使用
@@ -42,8 +42,7 @@ public:
 private:
 	// 创建 CPU 会话选项
 	static Ort::SessionOptions CreateCpuSessionOptions( int threads );
-	// 按模型真实输入 shape 校正 config 与 input_shape；不符时生成警告。
-	// 模型为动态维(-1)时以配置尺寸为准。构造期与 setConfig() 共用。
+	// 按模型真实输入 shape 校正 config 与 input_shape；不符时生成警告
 	void alignInputSizeToModel();
 
 	DetectorConfig config;	// 配置

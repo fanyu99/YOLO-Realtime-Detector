@@ -38,11 +38,10 @@ QString levelToText ( PerformanceLevel level ) {
 
 // 绝对路径 -> 相对配置目录的路径；目录之外(含跨盘)时保留绝对路径。
 // 与 loader 的「相对配置目录 -> 绝对」互逆，保证整目录拷贝后仍能解析。
-QString toConfigRelativePath ( const std::filesystem::path& path, const QDir& baseDir ) {
-	if (path.empty ())
+QString toConfigRelativePath ( const QString& path, const QDir& baseDir ) {
+	if (path.isEmpty ())
 		return QString ();
-	const QString absolute =
-		QDir::fromNativeSeparators ( QString::fromStdWString ( path.wstring () ) );
+	const QString absolute = QDir::fromNativeSeparators ( path );
 	if (!QDir::isAbsolutePath ( absolute ))
 		return absolute;
 	const QString relative = baseDir.relativeFilePath ( absolute );
@@ -123,7 +122,7 @@ QJsonArray pluginsToJson ( const QVector<PluginConfig>& plugins ) {
 
 // 只做数值/结构合法性检查：语义校验(模型是否存在、类别是否为空)由 App 侧负责
 bool validateDetectorConfig ( const DetectorConfig& cfg, QString& error ) {
-	if (cfg.model_path.empty ()) {
+	if (cfg.model_path.isEmpty ()) {
 		error = QStringLiteral ( "detector.model_path: 不能为空" );
 		return false;
 	}

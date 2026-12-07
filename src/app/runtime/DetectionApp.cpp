@@ -238,7 +238,7 @@ void DetectionApp::ffmpegVideoDevices ( const QString& formatName ) {
 
 // 配置摘要(用于日志)
 QString DetectionApp::configSummary () const {
-	return QStringLiteral ( "模型: " ) + QString::fromStdWString ( m_config.model_path.wstring () )
+	return QStringLiteral ( "模型: " ) + m_config.model_path
 		+ QStringLiteral ( " 类别数: " ) + QString::number ( m_config.class_names.size () )
 		+ QStringLiteral ( " 置信度: " ) + QString::number ( m_config.conf_threshold )
 		+ QStringLiteral ( " NMS: " ) + QString::number ( m_config.iou_threshold )
@@ -261,11 +261,11 @@ void DetectionApp::onDetectClicked () {
 		reportError ( AppError ( QStringLiteral ( "[DetectionApp]: 已有检测在进行中，请先停止!" ), AppErrorCode::DetectionFailed ) );
 		return;
 	}
-	if (m_filePath.empty ()) {
+	if (m_filePath.isEmpty ()) {
 		reportError ( AppError ( QStringLiteral ( "[Detector]: 文件路径为空!" ), AppErrorCode::InvalidFilePath ) );
 		return;
 	}
-	if (!std::filesystem::exists ( m_filePath )) {
+	if (!QFileInfo::exists ( m_filePath )) {
 		reportError ( AppError ( QStringLiteral ( "[Detector]: 文件路径无效!" ), AppErrorCode::InvalidFilePath ) );
 		return;
 	}
@@ -282,7 +282,7 @@ void DetectionApp::onDetectClicked () {
 		return;
 	}
 
-	const QString path = QString::fromStdWString ( m_filePath.wstring () );
+	const QString path = m_filePath;
 	if (!isImagePath ( path ) && !isVideoPath ( path )) {
 		reportError ( AppError ( QStringLiteral ( "[Detector]: 文件类型不支持!" ), AppErrorCode::InvalidFilePath ) );
 		return;
@@ -537,12 +537,11 @@ QList<ClassColorItem> DetectionApp::clsClrInfo () const {
 	return m_classColorItems;
 }
 QUrl DetectionApp::modelPath () const {
-	// std::filesystem::path 在 Windows 上是宽字符，用 wstring 转换可正确处理中文路径
-	return QUrl::fromLocalFile ( QString::fromStdWString ( m_config.model_path.wstring () ) );
+	return QUrl::fromLocalFile ( m_config.model_path );
 }
 
 QUrl DetectionApp::filePath () const {
-	return QUrl::fromLocalFile ( QString::fromStdWString ( m_filePath.wstring () ) );
+	return QUrl::fromLocalFile ( m_filePath );
 }
 DetectorConfig DetectionApp::config ()const {
 	return m_config;
@@ -553,7 +552,7 @@ QStringList DetectionApp::classNames () const {
 
 // 设置相关配置
 void DetectionApp::setFilePath ( const QUrl& path ) {
-	this->m_filePath = std::filesystem::path ( path.toLocalFile ().toStdWString () );
+	this->m_filePath = path.toLocalFile ();
 
 	// 清除前面的显示帧
 	m_frameRevision = 0;
@@ -620,7 +619,7 @@ void DetectionApp::applyDetectorConfig ( const DetectorConfig& config, bool pers
 
 void DetectionApp::setConfig ( const QUrl& model_path, const QStringList& class_names, float conf_confidence, float iou_threshold, int num_threads, int device_id, int input_width, int input_height, const QString& flow_mode ) {
 	DetectorConfig config;
-	config.model_path = std::filesystem::path ( model_path.toLocalFile ().toStdWString () );
+	config.model_path = model_path.toLocalFile ();
 	config.class_names = class_names;
 	config.conf_threshold = conf_confidence;
 	config.iou_threshold = iou_threshold;
@@ -738,13 +737,13 @@ QString DetectionApp::effectiveFlowMode ()const {
 }
 
 void DetectionApp::setModelPath ( const QUrl& path ) {
-	if (!std::filesystem::exists ( std::filesystem::path ( path.toLocalFile ().toStdWString () ) )) {
+	if (!QFileInfo::exists ( path.toLocalFile () )) {
 		reportError ( AppError ( QStringLiteral ( "[Detector]: 模型路径无效!" ), AppErrorCode::InvalidModelPath ) );
 		return;
 	}
 
 	DetectorConfig next = m_config;
-	next.model_path = std::filesystem::path ( path.toLocalFile ().toStdWString () );
+	next.model_path = path.toLocalFile ();
 
 	if (next.isValid ()) {
 		setConfig ( next );			// 配置已完整：正常应用 + 通知
@@ -830,10 +829,8 @@ void DetectionApp::onFrameReady ( quint64 jobId, const DetectionResult& result, 
 		return;
 
 	// 仅在非实时模式下使用回看缓冲
-	m_frameProvider->setFrame ( frame );		// 实时帧永远更新到最新
+	m_frameProvider->setFrame ( frame );		// 实时帧更新到最新
 
-	// 追加到回看缓冲。有界环形，追加不会阻塞推理 ——
-	// 这正是"不让 worker 等 UI 点下一个"的落点。
 	ReviewItem item;
 	item.seq = m_frameProvider->appendResultFrame ( frame );
 	item.name = result.source.isEmpty ()
@@ -846,7 +843,7 @@ void DetectionApp::onFrameReady ( quint64 jobId, const DetectionResult& result, 
 	m_review.append ( item );
 	if (dropped > 0) {
 		m_review.remove ( 0, dropped );
-		// 缓冲头部被裁掉，回看索引要跟着左移，否则会指到错条目上
+		// 裁掉先前的帧
 		if (m_reviewIndex >= 0)
 			m_reviewIndex = std::max ( 0, m_reviewIndex - dropped );
 	}
@@ -916,7 +913,6 @@ void DetectionApp::onJobFinished ( quint64 jobId, DetectionJobType type,
 }
 
 void DetectionApp::onJobFailed ( quint64 jobId, const DetectionError& error ) {
-	// 这里不能过滤JobId，manager内部失败时没有同步JobId
 	// 发送错误
 	reportError ( mapDetectionErrortoAppError ( error ) );
 
@@ -946,7 +942,6 @@ void DetectionApp::onDetectorWarning ( const DetectorWarning& warning ) {
 	showBanner ( warning.message, BannerWarning );
 }
 
-// 结果已落盘：成功横幅（路径 + 文件数）。日志侧 worker 已经记过一条。
 void DetectionApp::onJobSaved ( quint64 jobId, QStringView dir, int fileCount ) {
 	Q_UNUSED ( jobId );
 	showBanner ( QStringLiteral ( "已保存 %1 个推理结果到 %2" ).arg ( fileCount ).arg ( dir ), BannerSuccess );

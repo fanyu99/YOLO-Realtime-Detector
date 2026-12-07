@@ -74,7 +74,7 @@ bool DetectionWorker::start () {
 	if (m_running.load ( std::memory_order_relaxed ))
 		return true;							// 已在运行
 
-	if (m_config.model_path.empty ()) {
+	if (m_config.model_path.isEmpty ()) {
 		Logger::instance ()->error ( QStringLiteral ( "[DetectionWorker]: 未设置检测器配置，无法启动" ) );
 		return false;
 	}

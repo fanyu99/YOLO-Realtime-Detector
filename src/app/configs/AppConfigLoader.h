@@ -194,7 +194,7 @@ private:
 			if (!path->trimmed().isEmpty()) {
 				const QString absolute =
 					QFileInfo(baseDir.filePath(*path)).absoluteFilePath();
-				cfg.model_path = absolute.toStdWString();
+				cfg.model_path = absolute;
 			}
 		}
 
