@@ -1,5 +1,6 @@
 #include "CpuDetector.h"
 #include <QDebug>
+#include <QFileInfo>
 #include <vector>
 #include <span>
 #include <algorithm>
@@ -18,9 +19,9 @@ CpuDetector::CpuDetector( const DetectorConfig& config_ )
 	input_shape( { 1, 3, config_.input_height, config_.input_width } )
 {
 	// 校验路径
-	if (!std::filesystem::exists( config_.model_path )) {
+	if (config_.model_path.isEmpty() || !QFileInfo::exists( config_.model_path )) {
 		m_lastError = DetectionError(
-			QStringLiteral( "[CpuDetector]: 模型路径无效: " ) + QString::fromStdU16String( config_.model_path.u16string() ),
+			QStringLiteral( "[CpuDetector]: 模型路径无效: " ) + config_.model_path,
 			DetectionErrorCategory::Model,
 			DetectionErrorCode::InvalidModelPath );
 		return;	// 路径无效就不再尝试建会话
@@ -31,7 +32,8 @@ CpuDetector::CpuDetector( const DetectorConfig& config_ )
 		Ort::SessionOptions session_options =
 			CreateCpuSessionOptions( config.num_threads );
 		 // 会话
-		session = Ort::Session( env, config.model_path.c_str(), session_options );
+		const std::wstring modelPathW = config.model_path.toStdWString();
+		session = Ort::Session( env, modelPathW.c_str(), session_options );
 
 		Ort::AllocatorWithDefaultOptions allocator;
 		input_name = QString::fromUtf8( session.GetInputNameAllocated( 0, allocator ).get() );
@@ -55,7 +57,7 @@ CpuDetector::CpuDetector( const DetectorConfig& config_ )
 bool CpuDetector::setConfig( const DetectorConfig& config_ ) {
 	if (!config_.isValid()) {
 		m_lastError = DetectionError(
-			QStringLiteral( "[CpuDetector]: 配置无效: 模型路径: " ) + QString::fromStdString( config_.model_path.string() )
+			QStringLiteral( "[CpuDetector]: 配置无效: 模型路径: " ) + config_.model_path
 			+ QStringLiteral( " 类别数: " ) + QString::number( config_.class_names.size() )
 			+ QStringLiteral( " 置信度阈值: " ) + QString::number( config_.conf_threshold ) + QStringLiteral( " NMS阈值: " ) + QString::number( config_.iou_threshold )
 			+ QStringLiteral( " 推理输入(W*H): " )
@@ -78,8 +80,6 @@ bool CpuDetector::setConfig( const DetectorConfig& config_ ) {
 
 // 按模型真实输入 shape 校正 config 与 input_shape。
 // 模型输入为静态尺寸且与配置不符时：自动对齐到模型尺寸，并生成一条警告
-// (这是"成功但改了参数"，必须让用户显式知晓，所以走 warnings 通道而不是 lastError)。
-// 模型输入为动态维(-1)时：以配置尺寸为准。
 void CpuDetector::alignInputSizeToModel() {
 	m_warnings.clear();
 

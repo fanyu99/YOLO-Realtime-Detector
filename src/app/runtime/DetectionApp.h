@@ -7,7 +7,6 @@
 #include <QtQmlIntegration/QtQmlIntegration>
 #include <QQmlEngine>
 #include <QJSEngine>
-#include <filesystem>
 #include <memory>
 #include "AppError.h"
 #include "DetectionManager.h"
@@ -224,7 +223,7 @@ private:
 		long long durationMs = 0;
 	};
 	void resetReview();										// 新作业/换文件时清空回看缓冲
-	std::filesystem::path m_filePath;						// 文件路径(图片/视频)
+	QString m_filePath;										// 文件路径(图片/视频)
 	DetectorConfig m_config;								// 检测器配置
 	quint64 m_currentJobId = 0;								// 当前作业(0 表示空闲)
 	float m_progress = 0.0f;

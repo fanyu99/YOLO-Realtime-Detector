@@ -1,12 +1,13 @@
 
 #include "GpuDetector.h"
+#include <QFileInfo>
 #ifdef YOLO_HAVE_CUDA
 #include "CudaDevice.h"
 #endif
 bool GpuDetector::setConfig( const DetectorConfig& config_ ) {
 	if (!config_.isValid()) {
 		m_lastError = DetectionError(
-			QStringLiteral( "[GpuDetector]: 配置无效: 模型路径: " ) + QString::fromStdString( config_.model_path.string() )
+			QStringLiteral( "[GpuDetector]: 配置无效: 模型路径: " ) + config_.model_path
 			+ QStringLiteral( " 类别数: " ) + QString::number( config_.class_names.size() )
 			+ QStringLiteral( " 置信度阈值: " ) + QString::number( config_.conf_threshold ) + QStringLiteral( " NMS阈值: " ) + QString::number( config_.iou_threshold )
 			+ QStringLiteral( " 推理输入(W*H): " )
@@ -108,9 +109,9 @@ GpuDetector::GpuDetector( const DetectorConfig& config )
 			DetectionErrorCode::FallbackRequested );
 		return;
 	}
-	if (!std::filesystem::exists( config.model_path )) {
+	if (config.model_path.isEmpty() || !QFileInfo::exists( config.model_path )) {
 		m_lastError = DetectionError(
-			QStringLiteral( "[GpuDetector]: 模型路径无效: " ) + QString::fromStdU16String( config.model_path.u16string() ),
+			QStringLiteral( "[GpuDetector]: 模型路径无效: " ) + config.model_path,
 			DetectionErrorCategory::Model,
 			DetectionErrorCode::InvalidModelPath );
 		m_valid = false;
@@ -124,7 +125,8 @@ GpuDetector::GpuDetector( const DetectorConfig& config )
 		// 创建会话选项
 		Ort::SessionOptions session_options = CreateSessionOptions( config.num_threads );
 		// 创建会话
-		session = Ort::Session( env, config.model_path.c_str(), session_options );
+		const std::wstring modelPathW = config.model_path.toStdWString();
+		session = Ort::Session( env, modelPathW.c_str(), session_options );
 		Ort::AllocatorWithDefaultOptions allocator;
 		inputName = QString::fromUtf8( session.GetInputNameAllocated( 0, allocator ).get() );
 		outputName = QString::fromUtf8( session.GetOutputNameAllocated( 0, allocator ).get() );

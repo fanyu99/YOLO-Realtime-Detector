@@ -1,5 +1,6 @@
 #pragma once
 #include <QObject>
+#include <QFileInfo>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
@@ -8,7 +9,6 @@
 #include <memory>
 #include <vector>
 #include <QtQmlIntegration/QtQmlIntegration>
-#include <filesystem>
 #include "Box.h"
 #include "DisplaySaveStatus.h"
 #include "FrameSource.h"
@@ -67,7 +67,7 @@ public:
 		GPU // GPU
 	};
 	Q_ENUM(FlowMode)
-	std::filesystem::path model_path;	// 模型路径
+	QString model_path;					// 模型路径
 	QVector<QString> class_names;		// 类别名称
 	float conf_threshold = 0.5f;		// 置信度阈值
 	float iou_threshold = 0.5f;			// NMS阈值
@@ -81,7 +81,7 @@ public:
 	std::optional<FlowMode> active_mode = std::nullopt;
 
 	// getter 供 QML 读取
-	QString modelPathText() const { return QString::fromStdWString( model_path.wstring() ); }
+	QString modelPathText() const { return model_path; }
 	QStringList classNamesText() const { return class_names; }
 	float confThreshold() const { return conf_threshold; }
 	float iouThreshold() const { return iou_threshold; }
@@ -96,14 +96,14 @@ public:
 
 	// 是否有效(未检查相关路径是否存在)
 	bool isValid()const {
-		return !model_path.empty() && !class_names.isEmpty() && conf_threshold > 0.0f && conf_threshold < 1.0f && iou_threshold > 0.0f && iou_threshold < 1.0f;
+		return !model_path.isEmpty() && !class_names.isEmpty() && conf_threshold > 0.0f && conf_threshold < 1.0f && iou_threshold > 0.0f && iou_threshold < 1.0f;
 	};
 	// 实际生效的模式：active_mode 优先，未设置时跟随 preferred_mode
 	FlowMode effectiveMode() const { return active_mode.value_or( preferred_mode ); }
 
 	// 模型文件是否存在
 	bool model_exists()const {
-		return std::filesystem::exists( model_path );
+		return !model_path.isEmpty() && QFileInfo::exists( model_path );
 	}
 };
 using FlowMode = DetectorConfig::FlowMode;
@@ -245,21 +245,11 @@ public:
 
 
 //  作业(Job) / 任务(Task) 两级模型
-//
 //  DetectionJob  —— 调度与展示的单元,交由Manager进行管理
 //  DetectionTask ——  交由Worker进行执行：一个 Job 可含多个 Task
 //  TaskShared    —— 一个 Job 内所有 Task 共享的可变状态（可跨线程读写）,Manager可以获取相关Job的状态(例如Job的完成进度)并上报给App
-// 
 //  单图 / 单视频 / 摄像头：Job 只含 1 个 Task
-// 
 //  批量：Job 含 N 个 Task（图片/视频可混排），由 Manager 分发给 worker 执行
-// 
-//  所有权规定：
-//     TaskShared 只通过 shared_ptr 使用。Manager / Job / 每个 Task 各持一份
-//      指针拷贝，指向同一个对象;
-//     DetectionTask 用 unique_ptr 独占：worker 执行完销毁。
-
-
 // Job类型： 单图/视频/摄像头流/批量
 enum class DetectionJobType {
 	SingleImage,	// 一张图   -> 完成后给一张结果图

@@ -282,7 +282,7 @@ void test_display_matrix::initTestCase()
 		qWarning().noquote() << "[AppConfig]" << warning;
 
 	const DetectorConfig& cfg = m_appConfig->detectorConfig;
-	QVERIFY2( !cfg.model_path.empty(), "app.json 未配置模型路径" );
+	QVERIFY2( !cfg.model_path.isEmpty(), "app.json 未配置模型路径" );
 	QVERIFY2( cfg.model_exists(), qPrintable( QStringLiteral( "模型不存在: " ) + cfg.modelPathText() ) );
 	QVERIFY2( !cfg.class_names.isEmpty(), "app.json 未配置类别名" );
 
