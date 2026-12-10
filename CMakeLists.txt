@@ -285,6 +285,7 @@ set(YOLO_SOURCE_DIRS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/app/runtime"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/app/components"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/app/configs"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/app/qml_models"
 )
 
 # 运行时 DLL 部署函数：主程序与 tests/ 下的测试程序共用。
@@ -349,6 +350,7 @@ set(YOLO_QML_FILES
     qml/windows/main.qml
     qml/components/DisplaySidebar.qml
     qml/components/DisplayMain.qml
+    qml/components/FrameResultTableView.qml
     qml/windows/ConfigDialog.qml
     qml/windows/FfmpegDeviceDialog.qml
     qml/components/PerformanceRect.qml
