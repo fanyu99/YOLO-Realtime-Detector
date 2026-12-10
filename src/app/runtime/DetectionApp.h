@@ -16,6 +16,7 @@
 #include "DetectionOverlayItem.h"
 #include "DisplayPolicy.h"
 #include "ClassPalette.h"
+#include "FrameResultTableModel.h"
 #include <QFutureWatcher>
 
 class DetectionImageProvider;
@@ -28,6 +29,7 @@ class DetectionApp : public QObject
 	Q_OBJECT
 	QML_ELEMENT
 	QML_SINGLETON
+	Q_PROPERTY(FrameResultTableModel* frameResultModel READ frameResultModel CONSTANT)
 	Q_PROPERTY(QUrl filePath READ filePath WRITE setFilePath NOTIFY filePathChanged)			// 当前选择的文件(图片/视频)
 	Q_PROPERTY(QUrl modelPath READ modelPath WRITE setModelPath NOTIFY modelPathChanged)		// 当前模型路径
 	Q_PROPERTY(DetectorConfig config READ config NOTIFY configChanged)							// 当前配置(供侧边栏展示)
@@ -52,6 +54,7 @@ class DetectionApp : public QObject
 	Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
 
 public:
+	 FrameResultTableModel* frameResultModel () const { return m_frameResultModel.get(); }
 	using  AppPtr = std::unique_ptr<DetectionApp>;
 	// 获取单例，注意，先调用initialize()初始化配置后才能调用instance()
 	static DetectionApp* initialize ( const DetectorConfig& config, const DisplayPolicy& displayPolicy, PerformanceApp* perfApp);	// 初始化配置
@@ -197,6 +200,7 @@ private:
 	void showBanner(QStringView text, BannerLevel level);	// 统一的横幅出口
 	void onConfigAdjusted(const DetectorConfig& config);		// 检测器对齐了配置尺寸 -> 同步本地副本
 
+	std::unique_ptr<FrameResultTableModel> m_frameResultModel{nullptr};	// 当前帧的检测结果Model
 
 	std::unique_ptr<QFutureWatcher<QVariantList>>m_watcher{nullptr};	// 监测异步（进度条）
 	bool m_loading{ false }; // 耗时加载属性

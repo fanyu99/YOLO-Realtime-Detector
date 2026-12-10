@@ -3,7 +3,7 @@
 # -----------------------------------------------------------------------------
 set(YOLO_APP_RUNTIME_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runtime")
 set(YOLO_APP_COMPONENTS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/components")
-
+set(YOLO_APP_QML_MODELS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/qml_models")
 qt_add_library(DetectionRuntime STATIC
     # runtime/
     runtime/DetectionWorker.h
@@ -35,6 +35,7 @@ qt_add_library(DetectionRuntime STATIC
 target_include_directories(DetectionRuntime PUBLIC
     "${YOLO_APP_RUNTIME_DIR}"
     "${YOLO_APP_COMPONENTS_DIR}"
+    "${YOLO_APP_QML_MODELS_DIR}"
 )
 # 已经添加到了QMLSOURCE，跳过AUTOMOC
 set_source_files_properties(configs/AppConfig.h PROPERTIES

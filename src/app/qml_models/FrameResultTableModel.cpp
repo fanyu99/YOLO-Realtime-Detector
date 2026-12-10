@@ -6,7 +6,6 @@ FrameResultTableModel::FrameResultTableModel ( QObject* parent ) : QAbstractTabl
 FrameResultTableModel::~FrameResultTableModel () = default;
 
 int FrameResultTableModel::rowCount ( const QModelIndex& parent ) const {
-	// 表格模型只有顶层行：有子行会让 TableView 递归展开
 	return parent.isValid () ? 0 : static_cast<int>(m_boxes.size ());
 }
 
@@ -27,13 +26,11 @@ QString FrameResultTableModel::centerText ( const Box& box ) {
 }
 
 QVariant FrameResultTableModel::data ( const QModelIndex& index, int role ) const {
-	// 越界防护：reset/append 之间 View 仍可能持有旧的 index
 	if (!index.isValid () || index.row () < 0 || index.row () >= m_boxes.size ())
 		return {};
 
 	const Box& box = m_boxes[index.row ()];
 
-	// 文本 role 按列分派：delegate 直接绑 display 即可
 	if (role == Qt::DisplayRole) {
 		switch (index.column ()) {
 		case ClassName:  return classNameOf ( box.cls );
@@ -45,7 +42,6 @@ QVariant FrameResultTableModel::data ( const QModelIndex& index, int role ) cons
 		}
 	}
 
-	// 数值 role：需要排序/着色的 delegate 取原始值，不用再从文本解析
 	switch (role) {
 	case ClassNameRole:  return classNameOf ( box.cls );
 	case ConfidenceRole: return box.conf;
@@ -77,6 +73,7 @@ QVariant FrameResultTableModel::headerData ( int section, Qt::Orientation orient
 
 QHash<int, QByteArray> FrameResultTableModel::roleNames () const {
 	return {
+		{ Qt::DisplayRole, "display" },
 		{ ClassNameRole,  "className" },
 		{ ConfidenceRole, "confidence" },
 		{ CenterRole,     "center" },
@@ -89,7 +86,6 @@ void FrameResultTableModel::setClassNames ( const QStringList& classNames ) {
 	if (m_classNames == classNames)
 		return;
 	m_classNames = classNames;
-	// 名称变了，已显示的行文本全都要重算
 	if (!m_boxes.isEmpty ())
 		emit dataChanged ( index ( 0, ClassName ),
 						   index ( static_cast<int>(m_boxes.size ()) - 1, static_cast<int>(ColumnCount) - 1 ),

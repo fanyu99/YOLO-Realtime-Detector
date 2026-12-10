@@ -15,7 +15,7 @@
 
 // 匿名工具函数: 帧信号通知限流
 namespace {
-	// QML 侧海康入口暂时固定取该插件，界面改为插件选择后由设备信息携带
+	// 后续更改为QML前端选择插件时更改
 	const QString kHikPluginId = QStringLiteral ( "Hik" );
 
 	// 判断是否重复，放置重复配置
@@ -56,6 +56,7 @@ DetectionApp::DetectionApp ( QObject* parent ) : QObject ( parent ), m_filePath 
 	m_watcher = std::make_unique<QFutureWatcher <QVariantList>> ();
 	m_frameMail = std::make_unique<FrameMail> ();
 	m_manager = std::make_unique<DetectionManager> ( this );
+	m_frameResultModel = std::make_unique<FrameResultTableModel> ();
 	m_manager->transMailPtr ( m_frameMail.get () );	// 注入邮箱指针
 	connect ( m_manager.get (), &DetectionManager::jobStarted, this, &DetectionApp::onJobStarted );
 	connect ( m_manager.get (), &DetectionManager::jobProgress, this, &DetectionApp::onJobProgress );
@@ -823,6 +824,9 @@ void DetectionApp::onFrameReady ( quint64 jobId, const DetectionResult& result, 
 	if (jobId != m_currentJobId)
 		return;
 
+	// 更新model数据
+	m_frameResultModel->appendResult (result.boxes);
+
 	// 在实时模式下不进行回看
 	if (!m_frameProvider || m_displayPolicy.displayBackend () != DisplayBackend::ImageProvider
 		|| frame.isNull ())
@@ -970,5 +974,6 @@ void DetectionApp::setState ( quint64 currentJobId, bool progressInterminate, bo
 void DetectionApp::setClsClrInfo ( const QStringList& clsNames )
 {
 	m_classColorItems = ClassPalette::getClass_ColorInfo ( clsNames );
+	m_frameResultModel->setClassNames (clsNames);
 	emit clsClrInfoChanged ();
 }
