@@ -27,6 +27,7 @@ public:
 	void setJobId( quint64 jobId ) { m_jobId = jobId; }
 	void setWarmupIterations( int iterations ) noexcept override;
 	void setIsRunning( bool running ) override;	// 开始时重置统计窗口，避免首个窗口计入空闲时间
+	void setPaused( bool paused ) override;		// 暂停期间停止出快照，恢复时顺延窗口起点
 	void flushSnapshot() override;	// flush当前的窗口快照，在停止的时候调用，内部调用emitSnapshot
 
 	// 当前生效的级别
@@ -75,4 +76,6 @@ private:
 	// 运行上下文
 	quint64 m_jobId = 0;	// 当前作业 ID
 	bool m_isRunning = false;	// 是否有作业在运行，有才进行快照统计和发送信号
+	bool m_isPaused = false;	// 是否暂停统计
+	quint64 m_pauseStartNs = 0;	// 暂停起点(ns)
 };

@@ -353,9 +353,14 @@ Frame {
                         highlighted: true
                         onClicked: isBusy ? root.app.cancelCurrentJob() : root.app.onDetectClicked()
                     }
-
-                    Item {
-                        Layout.bottomMargin: 5
+                    Button{
+                        id: pauseBtn
+                        property bool isPaused: root.app.paused
+                        text: isPaused ? "恢复检测" : "暂停检测"
+                        Layout.fillWidth:true
+                        enabled: root.app.busy
+                        highlighted:true
+                        onClicked: isPaused ? root.app.resumeCurrentJob() : root.app.pauseCurrentJob()
                     }
                 }
                 Shortcuts {

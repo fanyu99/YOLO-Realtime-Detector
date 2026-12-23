@@ -262,6 +262,8 @@ void DetectionApp::setPaused ( bool paused ) {
 	if (m_paused == paused)
 		return;
 	m_paused = paused;
+	if (m_performanceApp)
+		m_performanceApp->setPaused ( paused );	// 同步性能监控统计的暂停/恢复
 	emit pausedChanged ();
 }
 
@@ -463,6 +465,7 @@ void DetectionApp::pauseCurrentJob () {
 	}
 	setPaused ( true );
 	Logger::instance ()->info ( QStringLiteral ( "[DetectionApp]: 已请求暂停当前检测" ) );
+	showBanner (QStringLiteral("已请求暂停当前检测"),BannerLevel::BannerSuccess);
 }
 
 // qml侧调用: 恢复当前检测
@@ -475,6 +478,7 @@ void DetectionApp::resumeCurrentJob () {
 	}
 	setPaused ( false );
 	Logger::instance ()->info ( QStringLiteral ( "[DetectionApp]: 已请求恢复当前检测" ) );
+	showBanner (QStringLiteral("已请求恢复当前检测"),BannerLevel::BannerSuccess);
 }
 
 // qml侧调用: 关闭警告横幅

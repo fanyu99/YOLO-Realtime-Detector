@@ -106,16 +106,31 @@ void PerformanceApp::setIsRunning ( bool running ) {
 	if (m_isRunning == running)
 		return;
 
-	// 如果停止，flush当前快照计入统计
+	// 如果停止，先解除暂停再 flush
 	if (!running)
 	{
+		if (m_isPaused) {
+			m_monitor->setPaused ( false );
+			m_isPaused = false;
+		}
 		m_monitor->flushSnapshot ();
 		showBanner ( QStringLiteral ( "汇总完成：" ) + QString::number ( m_snapshotCount ) + QStringLiteral ( "个快照，汇总展示中" ), BannerSuccess );
+	}
+	else {
+		m_isPaused = false;		// 新作业开始，清掉暂停状态
 	}
 
 	m_monitor->setIsRunning ( running );
 	m_isRunning = running;
 	onRunningChanged ();
+	emit contextChanged ();
+}
+
+void PerformanceApp::setPaused ( bool paused ) {
+	if (!m_isRunning || m_isPaused == paused)
+		return;
+	m_isPaused = paused;
+	m_monitor->setPaused ( paused );
 	emit contextChanged ();
 }
 

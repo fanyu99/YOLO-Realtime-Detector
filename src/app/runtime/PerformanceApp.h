@@ -25,6 +25,7 @@ class PerformanceApp : public QObject {
 
 		// 运行上下文
 		Q_PROPERTY ( bool isRunning READ isRunning NOTIFY contextChanged )
+		Q_PROPERTY ( bool isPaused READ isPaused NOTIFY contextChanged )
 		Q_PROPERTY ( quint64 jobId READ jobId NOTIFY contextChanged )							// 当前作业ID(0=空闲)
 		Q_PROPERTY ( QString preferredModeText READ preferredModeText NOTIFY contextChanged )	// 用户选择的模式
 		Q_PROPERTY ( QString activeModeText READ activeModeText NOTIFY contextChanged )		// 实际生效的模式
@@ -80,6 +81,7 @@ public:
 
 	// 运行上下文 getter
 	bool isRunning () const { return m_isRunning; }
+	bool isPaused () const { return m_isPaused; }
 	quint64 jobId () const { return m_jobId; }
 	QString preferredModeText () const { return m_preferredModeText; }
 	QString activeModeText () const { return m_activeModeText; }
@@ -93,6 +95,7 @@ public:
 	// 运行上下文
 
 	void setIsRunning ( bool running );
+	void setPaused ( bool paused );
 	void setCurrentJobId ( quint64 jobId ) {
 		if (m_jobId != jobId) { m_jobId = jobId; emit contextChanged (); }
 	}
@@ -153,6 +156,7 @@ private:
 
 	// 运行上下文
 	bool m_isRunning = false; // 是否有作业运行，有才进行快照统计和发送信号
+	bool m_isPaused = false;	// 统计是否暂停
 	quint64 m_jobId = 0;					// 当前作业ID(0=空闲)
 	QString m_preferredModeText = "CPU";	// 用户选择的模式
 	QString m_activeModeText = "CPU";		// 实际生效的模式

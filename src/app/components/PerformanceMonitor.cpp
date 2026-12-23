@@ -115,12 +115,47 @@ void PerformanceMonitor::setIsRunning( bool running ) {
 	if (m_isRunning == running)
 		return;
 
-	std::lock_guard<std::mutex> lock( m_mutex );
 	if (running) {
-		resetWindow();
-		m_snapshotIndex = 0;
+		// 新作业开始
+		m_isPaused = false;
+		m_pauseStartNs = 0;
+		if (!m_reportTimer.isActive())
+			m_reportTimer.start();
 	}
-	m_isRunning = running;
+	{
+		std::lock_guard<std::mutex> lock( m_mutex );
+		if (running) {
+			resetWindow();
+			m_snapshotIndex = 0;
+		}
+		m_isRunning = running;
+	}
+}
+
+// 暂停/恢复统计
+void PerformanceMonitor::setPaused( bool paused ) {
+	if (!m_isRunning || m_isPaused == paused)
+		return;
+
+	if (paused) {
+		m_isPaused = true;
+		m_pauseStartNs = static_cast<quint64>( m_clock.nsecsElapsed() );	// 设置暂停时间，后续更新窗口时间
+		m_reportTimer.stop();
+		return;
+	}
+
+	// 恢复
+	const quint64 now = static_cast<quint64>( m_clock.nsecsElapsed() );
+	{
+		// 如果之前已经开始计时了，更新窗口的起始时间
+		std::lock_guard<std::mutex> lock( m_mutex );
+		if (m_windowStartNs < m_pauseStartNs)
+			m_windowStartNs += now - m_pauseStartNs;
+	}
+	m_isPaused = false;
+	m_pauseStartNs = 0;
+	if (!m_reportTimer.isActive())
+		m_reportTimer.start();
 }
 
 // flush当前的快照
@@ -130,7 +165,7 @@ void PerformanceMonitor::flushSnapshot() {
 
 // 生成快照并发送信号
 void PerformanceMonitor::emitSnapshot() {
-	if (!m_isRunning)
+	if (!m_isRunning || m_isPaused)
 		return;
 	StageRecorder recorderCopy[ std::size( m_stageRecorder ) ];
 	uint64_t successfulFrames = 0;

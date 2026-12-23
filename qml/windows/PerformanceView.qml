@@ -35,6 +35,15 @@ Window {
     readonly property var snapStages: performanceView.displaySnapshot ? performanceView.displaySnapshot.stages : []
     readonly property bool hasData: performanceView.snapContext ? performanceView.snapContext.windowDurationMs > 0 : false
 
+    // 运行状态文本
+    readonly property string runStateText: !performanceView.perf
+        ? "性能未初始化"
+        : performanceView.perf.isPaused
+            ? "已暂停"
+            : performanceView.perf.isRunning
+                ? "正在运行检测"
+                : (performanceView.hasData ? "空闲（显示汇总）" : "空闲")
+
     // 内存面板：插件可用且级别 >= Detailed 才有采样数据
     readonly property bool memoryPanelVisible: performanceView.perfEnabled
         && performanceView.perf
@@ -227,11 +236,7 @@ Window {
                                 Layout.preferredHeight: 90
                                 theme: performanceView.theme
                                 label: "运行状态"
-                                textOverride: performanceView.perf
-                                    ? (performanceView.perf.isRunning
-                                        ? "正在运行检测"
-                                        : (performanceView.hasData ? "空闲（显示汇总）" : "空闲"))
-                                    : "未初始化监控器"
+                                textOverride: performanceView.runStateText
                             }
 
                             // 查看性能计时详细信息
@@ -356,7 +361,7 @@ Window {
                                     label: "作业 ID"
                                     value: performanceView.perf ? Number(performanceView.perf.jobId) : 0
                                     decimals: 0
-                                    caption: performanceView.perf && performanceView.perf.jobId === 0 ? "空闲" : "运行中"
+                                    caption: performanceView.runStateText
                                 }
                                 PerformanceRect {
                                     Layout.fillWidth: true

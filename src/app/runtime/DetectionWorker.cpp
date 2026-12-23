@@ -61,13 +61,15 @@ void DetectionWorker::requestPause () {
 	m_paused.store ( true, std::memory_order_release );
 	// 设置session中的暂停状态……
 	m_cv.notify_all (); // 通知工作线程检查暂停状态
+	m_pauseCv.notify_all ();
 }
 void DetectionWorker::resume () {
-	if (m_paused.load ( std::memory_order_acquire ))
+	if (!m_paused.load ( std::memory_order_acquire ))
 		return;
 	m_paused.store ( false, std::memory_order_release );
 	// 恢复session中的暂停状态……
 	m_cv.notify_all ();
+	m_pauseCv.notify_all ();
 }
 
 DetectionWorker::DetectionWorker ( QObject* parent ) : QObject ( parent ) {}
@@ -96,6 +98,7 @@ bool DetectionWorker::start () {
 	}
 
 	m_running.store ( true, std::memory_order_release );
+	m_paused.store ( false, std::memory_order_release );
 
 	m_thread = std::unique_ptr<QThread> ( QThread::create ( [ this ] () {
 		try {
@@ -141,6 +144,7 @@ void DetectionWorker::stop () {
 		}
 	}
 	m_cv.notify_all ();
+	m_pauseCv.notify_all ();
 
 	for (quint64 jobId : dropped)		// 信号在锁外发		
 		emit taskCancelled ( jobId );
@@ -263,7 +267,6 @@ void DetectionWorker::work () {
 			std::unique_lock<std::mutex> lock ( m_mutex );
 			m_cv.wait ( lock, [ this ] () {
 				// 任务队列不为空或者停止时不阻塞
-				// 暂停时进行阻塞
 				return !m_running.load ( std::memory_order_acquire ) || (!m_queue.empty () && !m_paused.load ( std::memory_order_acquire ));
 				} );
 			// 如果停止,直接退出
@@ -384,6 +387,8 @@ void DetectionWorker::execute ( DetectionTask& task ) {
 	}
 }
 
+
+
 // 单张图像
 bool DetectionWorker::runImage ( DetectionTask& task ) {
 	task.shared->currentUnitTotal.store ( 1, std::memory_order_release );
@@ -456,7 +461,15 @@ bool DetectionWorker::runStream ( DetectionTask& task ) {
 	DetectionResult result;
 
 	// 读失败/流结束都返回空指针，循环退出
+	// 如果暂停，阻塞等待恢复
 	while (true) {
+		// 每次都需要检查是否暂停
+		std::unique_lock<std::mutex> lock ( m_pauseMutex );
+		m_pauseCv.wait ( lock, [ this ] {
+			return !m_paused.load ( std::memory_order_acquire ) || !m_running.load ( std::memory_order_acquire );} );
+
+		if (!m_running.load ( std::memory_order_acquire ))
+			break;
 		// 逐帧检查取消
 		if (task.shared->cancelled ())
 			break;								// 取消按正常结束处理，由 execute() 发 taskCancelled
@@ -491,6 +504,7 @@ bool DetectionWorker::runStream ( DetectionTask& task ) {
 		if (auto* mon = m_monitor)
 			mon->recordFrameResult ( true, static_cast<quint64>(frameClock.nsecsElapsed ()) );
 	}
+
 
 	reportSaveResult ( saver );
 

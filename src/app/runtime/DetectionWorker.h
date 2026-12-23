@@ -106,8 +106,10 @@ private:
 	quint64 m_frameStartNs = 0;	// 当前帧的读帧开始时间戳
 
 	std::queue<std::unique_ptr<DetectionTask>> m_queue;
-	mutable std::mutex m_mutex;					// 保护 m_queue
+	mutable std::mutex m_mutex;					// 保护 m_queue、进行校验是否暂停/停止
+	mutable std::mutex m_pauseMutex;				// 暂停等待锁
 	std::condition_variable m_cv;
+	std::condition_variable m_pauseCv;	// 暂停等待条件变量
 	std::atomic<bool> m_running{ false };
 	std::atomic<bool> m_paused{ false }; // 是否暂停
 };

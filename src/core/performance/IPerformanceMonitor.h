@@ -18,7 +18,9 @@ public:
 	// 记录一帧的结果与广义端到端耗时(读帧到显示/保存完成的耗时)
 	virtual void recordFrameResult( bool success, quint64 frameTotalNs ) noexcept = 0;
 	virtual void setConfig(const PerformanceConfig& config) noexcept = 0;
-	virtual  void setIsRunning ( bool running ) = 0;
+	virtual void setIsRunning ( bool running ) = 0;
+	// 暂停/恢复统计：暂停期间不出快照，暂停时长不计入窗口时长
+	virtual void setPaused ( bool paused ) = 0;
 	// 立即生成并发送一次快照（作业停止前补发最后一个未满统计窗口）
 	virtual void flushSnapshot () = 0;
 };
