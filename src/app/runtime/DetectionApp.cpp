@@ -13,7 +13,7 @@
 #include <QFuture>
 #include <QtConcurrent/QtConcurrent>
 
-// 匿名工具函数: 帧信号通知限流
+// 匿名工具函数:
 namespace {
 	// 后续更改为QML前端选择插件时更改
 	const QString kHikPluginId = QStringLiteral ( "Hik" );
@@ -533,6 +533,14 @@ void DetectionApp::setSaveOptions ( bool enabled, const QUrl& dir ) {
 	emit saveOptionsChanged ();
 }
 
+// qml侧调用: 设置检测结果表格是否显示
+void DetectionApp::setTableVisible ( bool visible ) {
+	if (m_tableVisible == visible)
+		return;
+	m_tableVisible = visible;
+	emit tableVisibleChanged ();
+}
+
 // Getter
 QList<ClassColorItem> DetectionApp::clsClrInfo () const {
 	return m_classColorItems;
@@ -824,8 +832,12 @@ void DetectionApp::onFrameReady ( quint64 jobId, const DetectionResult& result, 
 	if (jobId != m_currentJobId)
 		return;
 
-	// 更新model数据
-	m_frameResultModel->appendResult (result.boxes);
+	// 更新model数据，做限流(20fps)，且表格不可见时不更新
+	if (m_tableVisible && (!m_resultLimitTimer.isValid ()
+		|| m_resultLimitTimer.elapsed () >= TimeBases::DefaultFrameResultAppendIntervalMs)) {
+		m_resultLimitTimer.restart ();
+		m_frameResultModel->appendResult ( result.boxes );
+	}
 
 	// 在实时模式下不进行回看
 	if (!m_frameProvider || m_displayPolicy.displayBackend () != DisplayBackend::ImageProvider
@@ -940,8 +952,7 @@ void DetectionApp::onJobCancelled ( quint64 jobId ) {
 	setState ( 0, false, false );
 }
 
-// 检测器警告(非致命)：日志已在 worker 侧记录，这里负责把它送到 UI 显式提示
-
+// 检测器警告
 void DetectionApp::onDetectorWarning ( const DetectorWarning& warning ) {
 	showBanner ( warning.message, BannerWarning );
 }

@@ -91,6 +91,7 @@ Item {
                 Layout.fillHeight: true
                 clip: true
                 model: root.tableModel
+                reuseItems: true
                 boundsBehavior: Flickable.StopAtBounds
                 ScrollBar.vertical: ScrollBar {}
                 ScrollBar.horizontal: ScrollBar {}
@@ -108,10 +109,7 @@ Item {
                     required property string display
 
                     implicitHeight: 26
-                    // 斑马纹：奇偶行交替，便于横向读数
-                    color: (row % 2 === 0)
-                        ? (root.theme ? root.theme.base : "#ffffff")
-                        : (root.theme ? root.theme.panel : "#f0f0f0")
+                    color: root.theme ? root.theme.base : "#ffffff"
                     border.color: root.theme ? root.theme.border : "#dddddd"
                     border.width: 1
 

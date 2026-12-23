@@ -6,10 +6,7 @@ import QtQuick.Layouts
 import QtMultimedia
 
 // main显示主区
-// 根节点保持 ColumnLayout：main.qml 通过这个类型赋值 theme/app/perfWindow，
-// 并连接 configRequested / ffmpegDeviceRequested / hikCameraRequested / perfRequested。
-// 检测结果表格放在右侧，由中间按钮控制显隐。
-RowLayout {
+ColumnLayout {
     id: mainRoot
 
     // 对外接口
@@ -21,8 +18,7 @@ RowLayout {
     property string selectedFileName: ""		// 已选文件名(仅显示)
     property url selectedFileUrl: ""			// 已选文件 url(供视频预览)
     property bool videoMode: false				// 当前选择模式：false=图片, true=视频
-    property bool logVisible: true				// 日志面板期望可见性
-    property bool tableVisible: false			// 检测结果表格是否显示
+    property bool logVisible: true				// 日志面板
 
     signal configRequested
     signal ffmpegDeviceRequested
@@ -226,54 +222,98 @@ RowLayout {
                         radius: 4
                         clip: true
 
-                        // 检测结果画面
-                        Image {
-                            id: detectionImage
+                        // 画面区 + 结果表格
+                        RowLayout {
                             anchors.fill: parent
-                            anchors.margins: 4
-                            fillMode: Image.PreserveAspectFit
-                            cache: false
-                            asynchronous: false
-                            visible: mainRoot.app.frameRevision > 0 && !detectionOverlay.active
-                            source: visible ? mainRoot.app.frameSource : ""
-                        }
+                            spacing: 0
 
-                        // 实时叠加层
-                        DetectionOverlayItem {
-                            id: detectionOverlay
-                            anchors.fill: parent
-                            anchors.margins: 4
-                            readonly property bool active: frameReady && !mainRoot.app.reviewing
-                            visible: active
-                        }
+                            SplitView {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                orientation: Qt.Horizontal
 
-                        // 尚未开始检测时的图片预览
-                        Image {
-                            id: resultImage
-                            anchors.fill: parent
-                            anchors.margins: 4
-                            fillMode: Image.PreserveAspectFit
-                            cache: false
-                            asynchronous: true
-                            visible: !mainRoot.videoMode && mainRoot.app.frameRevision === 0 && !detectionOverlay.active
-                        }
+                                // 视频画面区
+                                Item {
+                                    id: videoArea
+                                    SplitView.fillWidth: true
+                                    clip: true
 
-                        // 尚未开始检测时的视频预览
-                        VideoOutput {
-                            id: videoOutput
-                            anchors.fill: parent
-                            anchors.margins: 4
-                            fillMode: VideoOutput.PreserveAspectFit
-                            visible: mainRoot.videoMode && mainRoot.app.frameRevision === 0 && !detectionOverlay.active
-                        }
+                                    // 检测结果画面
+                                    Image {
+                                        id: detectionImage
+                                        anchors.fill: parent
+                                        anchors.margins: 4
+                                        fillMode: Image.PreserveAspectFit
+                                        cache: false
+                                        asynchronous: false
+                                        visible: mainRoot.app.frameRevision > 0 && !detectionOverlay.active
+                                        source: visible ? mainRoot.app.frameSource : ""
+                                    }
 
-                        // 占位提示
-                        Label {
-                            anchors.centerIn: parent
-                            horizontalAlignment: Text.AlignHCenter
-                            text: "尚无检测结果\n请选择图片 / 视频，或启动摄像头检测"
-                            color: mainRoot.theme.muted
-                            visible: mainRoot.selectedFileName.length === 0 && mainRoot.app.frameRevision === 0 && !detectionOverlay.active
+                                    // 实时叠加层
+                                    DetectionOverlayItem {
+                                        id: detectionOverlay
+                                        anchors.fill: parent
+                                        anchors.margins: 4
+                                        readonly property bool active: frameReady && !mainRoot.app.reviewing
+                                        visible: active
+                                    }
+
+                                    // 尚未开始检测时的图片预览
+                                    Image {
+                                        id: resultImage
+                                        anchors.fill: parent
+                                        anchors.margins: 4
+                                        fillMode: Image.PreserveAspectFit
+                                        cache: false
+                                        asynchronous: true
+                                        visible: !mainRoot.videoMode && mainRoot.app.frameRevision === 0 && !detectionOverlay.active
+                                    }
+
+                                    // 尚未开始检测时的视频预览
+                                    VideoOutput {
+                                        id: videoOutput
+                                        anchors.fill: parent
+                                        anchors.margins: 4
+                                        fillMode: VideoOutput.PreserveAspectFit
+                                        visible: mainRoot.videoMode && mainRoot.app.frameRevision === 0 && !detectionOverlay.active
+                                    }
+
+                                    // 占位提示
+                                    Label {
+                                        anchors.centerIn: parent
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: "尚无检测结果\n请选择图片 / 视频，或启动摄像头检测"
+                                        color: mainRoot.theme.muted
+                                        visible: mainRoot.selectedFileName.length === 0 && mainRoot.app.frameRevision === 0 && !detectionOverlay.active
+                                    }
+                                }
+
+                                // 检测结果表格
+                                FrameResultTableView {
+                                    id: frameResultTableView
+                                    SplitView.fillHeight: true
+                                    SplitView.preferredWidth: 400
+                                    visible: mainRoot.app.tableVisible
+                                    theme: mainRoot.theme
+                                    tableModel: mainRoot.app.frameResultModel
+                                }
+                            }
+
+                            // 表格显隐按钮
+                            Button {
+                                id: showTableBtn
+                                text: mainRoot.app.tableVisible ? "隐\n藏\n检\n测\n结\n果\n" : "显\n示\n检\n测\n结\n果\n"
+                                font.bold: true
+                                Layout.fillHeight: true
+                                Layout.preferredWidth: 30
+                                topPadding: 0
+                                bottomPadding: 0
+                                leftPadding: 0
+                                rightPadding: 0
+                                highlighted: true
+                                onClicked: mainRoot.app.tableVisible = !mainRoot.app.tableVisible
+                            }
                         }
                     }
                 }
@@ -350,25 +390,5 @@ RowLayout {
             }
             onRejected: Logger.info("[UI]: 已取消批量选择")
         }
-    }
-
-    // 中间：表格显隐按钮
-    Button {
-        id: showTableBtn
-        text: mainRoot.tableVisible ? "隐\n藏\n检\n测\n结\n果\n" : "显\n示\n检\n测\n结\n果\n"
-        font.bold: true
-        Layout.fillHeight: true
-        highlighted: true
-        onClicked: mainRoot.tableVisible = !mainRoot.tableVisible
-    }
-
-    // 右侧：检测结果表格
-    FrameResultTableView {
-        id: frameResultTableView
-        Layout.preferredWidth: 400
-        Layout.fillHeight: true
-        visible: mainRoot.tableVisible
-        theme: mainRoot.theme
-        tableModel: mainRoot.app.frameResultModel
     }
 }

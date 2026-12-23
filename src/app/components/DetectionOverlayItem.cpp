@@ -19,7 +19,6 @@ namespace {
 DetectionOverlayItem::DetectionOverlayItem ( QQuickItem* parent )
 	: QQuickItem ( parent ) {
 	setFlag ( QQuickItem::ItemHasContents, true );
-	// 叠加层盖住整个画面区，不接管鼠标，避免挡住下层的交互
 	setAcceptedMouseButtons ( Qt::NoButton );
 	m_textureSource = std::make_unique<OverlayTextureSource> ();
 }
