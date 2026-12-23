@@ -8,37 +8,25 @@
 
 [简体中文](README.zh-CN.md)
 
-This project uses Qt Quick/QML for the desktop interface and C++ for frame acquisition, preprocessing, ONNX inference, postprocessing, and result display. It supports images, video files, ordinary camera devices through FFmpeg, and Hikvision industrial cameras through the MVS SDK.
+This project uses Qt Quick/QML for the desktop interface and C++ for frame acquisition and inference. It currently supports images, video files, ordinary cameras through FFmpeg, and Hikvision industrial cameras through the MVS SDK.
 
-You can use it to try a trained YOLO model on local media, inspect a camera feed, review previous detections, and save annotated results. The source also provides a working example of separating a QML interface from CPU/GPU inference and measuring individual stages of the pipeline. It runs exported models; model training and dataset annotation are outside its current scope.
+You can use it to test a YOLO model exported in ONNXRuntime format, view detection results from videos or cameras, review processed frames, and save images and videos with detection boxes.
+You can also use it to understand how QML and C++ hand off work, how CPU/GPU inference flows are split, and how stages are timed.
 
-The current build scripts target Windows x64 and include Windows library and DLL deployment rules. Other platforms require build and device-integration changes.
+The current build and dependency deployment target Windows x64. CMake contains Windows library and DLL handling logic; other platforms require further adjustments to the build and device integration code.
 
 ## Contents
 
-- [Current functionality](#current-functionality)
 - [Technology stack](#technology-stack)
 - [Architecture](#architecture)
 - [Performance monitoring](#performance-monitoring)
+- [Result table display](#result-table-display)
 - [Directory structure](#directory-structure)
 - [Build](#build)
 - [Usage and configuration](#usage-and-configuration)
 - [Model contract and output](#model-contract-and-output)
-- [Planned updates](#planned-updates)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
-
-## Current functionality
-
-- A shared Qt plugin system with `PluginInterface`, `PluginManager`, a Hikvision frame-source plugin, and a performance plugin with Windows/Linux memory monitors.
-- Persistent application configuration for detector, performance, display, and plugin settings, loaded at startup and editable through QML dialogs.
-- Single-image, video, camera, Hikvision camera, and mixed image/video batch detection. A Job groups user-visible progress; the worker executes its individual Tasks.
-- CPU and GPU detection flows. The CPU path uses BGR frames; the GPU path accepts decoded CUDA/NV12 frames and CPU BGR images uploaded by the session.
-- FFmpeg software decoding and a CUDA hardware-decoding path. Hikvision acquisition stays inside its own frame source, including device enumeration and trigger settings.
-- Letterbox preprocessing, YOLO output parsing, coordinate restoration, and CPU NMS. GPU preprocessing uses custom CUDA kernels.
-- CPU fallback for errors that request recovery, with configuration and warning updates passed back to QML. Invalid inputs remain task errors rather than a reason to switch every job to CPU.
-- Live preview, bounded result review, cancellation, and optional annotated image/video saving.
-- A separate non-modal performance window with a log view, overall frame statistics, and stage timings. The main window also retains a log view.
 
 ## Technology stack
 
@@ -56,17 +44,17 @@ The current build scripts target Windows x64 and include Windows library and DLL
 
 ## Architecture
 
-The project has a QML interface, an application layer, a core layer, and dynamically loaded plugins. QML submits user actions and displays results. The application layer handles jobs, tasks, sessions, configuration, plugin loading, and monitoring. The core layer provides frame sources, frame handles, factories, and detection flows without depending on QML.
-
-The diagram shows the current project structure. Click it to open the full-resolution image. See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for module responsibilities, threading, and design notes.
+The project consists of a QML interface, an application layer, a core layer, and a plugin layer. Here is the architecture diagram:
 
 [![YOLO project architecture](docs/assets/project-architecture.png)](docs/assets/project-architecture.png)
 
+See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed module responsibilities, threading, and design notes.
+
 ### Current execution model
 
-`DetectionApp` submits a frame-source description. `DetectionManager` creates a Job and its Tasks, tracks progress, and submits Tasks to `DetectionWorker`. The worker still owns a `std::queue<std::unique_ptr<DetectionTask>>`; the planned Job queue has not replaced it.
+`DetectionApp` submits a frame-source description. `DetectionManager` creates a Job and its Tasks from that description and submits the Tasks to `DetectionWorker`. The worker still uses `std::queue<std::unique_ptr<DetectionTask>>` internally; it has not yet been changed to a Job queue.
 
-The worker creates and holds `DetectionSession` on its working thread. The session selects CPU/GPU factories, creates sources, and owns the selected Flow. Session lifetime currently follows worker setup and recovery rather than a strict create/destroy cycle for each Job. The Manager tracks Job state and propagates fallback updates; the Worker performs session recovery.
+The worker creates and holds a Session on its thread. The Session selects the corresponding factory based on CPU/GPU mode, creates the frame source, and holds the Flow. Session creation, reuse, and recovery currently follow the Worker's initialization and recovery flow; the complete model in which a Session is created at the start of each Job and destroyed at the end has not been implemented yet. The Manager manages Job state and synchronizes fallback information, while the Worker performs the actual session recovery.
 
 | Module | Responsibility |
 |---|---|
@@ -80,15 +68,26 @@ The worker creates and holds `DetectionSession` on its working thread. The sessi
 | `PerformanceApp` | Own the monitor and expose snapshots and configuration to QML |
 
 ### CPU/GPU paths and display
-
+#### Paths:
 ```text
 CPU: CPU BGR frame -> CpuPreprocessor -> CpuDetector -> CPU postprocessing/NMS
 GPU video: CUDA/NV12 frame -> CudaPreprocessor -> GpuDetector -> CPU postprocessing/NMS
 GPU image: CPU BGR frame -> Session upload -> BGR CUDA kernel -> GpuDetector -> CPU postprocessing/NMS
-Display/save: CPU image -> DetectionRenderer -> QImage / annotated output files
 ```
+#### Display:
+There are two modes:
+1. Realtime preview (Realtime)
+1. Offline review (Offline)
 
-GPU inference does not make every display path GPU-only. Realtime preview uses the Qt Overlay path, with GPU interop when available; offline review and saving still require rendered CPU image data and QImage conversion.
+The specific modes are shown in the following table:
+
+| User-selected ViewMode | Effective FlowMode | Save | Actual backend | Download |
+|---|---|---|---|---|
+| Realtime | GPU, interop available | Off | Overlay (zero-copy) | No, GPU pixels are used directly |
+| Realtime | GPU, interop available | **On** | Overlay (zero-copy) | Yes, rendering is needed for saving |
+| Realtime | GPU, interop failed | Any | Overlay (upload) | Yes, needs download to CPU for use |
+| Realtime | CPU | Any | Overlay (upload) | No, CPU data is used directly |
+| Offline | Any | Any | ImageProvider | Yes, detection boxes must be rendered and converted to QImage |
 
 ## Performance monitoring
 
@@ -101,9 +100,10 @@ The monitor accumulates records under a lock and generates snapshots. `Performan
 | Off | `NullPerformanceMonitor`; no stage collection |
 | Basic | End-to-end statistics and overall frame counts/FPS; startup default |
 | Detailed | Basic plus read-frame, preprocessing, inference, postprocessing, drawing, and saving |
-| Full | Detailed plus the upload stage |
+| Full | Detailed plus the upload stage + GPU device-side timings (CUDA kernel and Overlay interop conversion) |
 
-The startup report interval is 300 ms. Changing between enabled levels or changing the interval applies at runtime and resets the statistics window. Switching between Off and an enabled level is rejected with a restart-required warning. Memory monitoring is provided by the performance plugin; CUDA-event timing remains separate from the host-scope stage timings.
+The default report interval is 300 ms. While enabled, switching levels or changing the report interval takes effect at runtime and resets the statistics window. Switching between Off and enabled states prompts that a restart is required and rejects the change;
+persistent saving and loading of this configuration are already implemented.
 
 ## Directory structure
 
@@ -116,6 +116,7 @@ The startup report interval is 300 ms. Changing between enabled levels or changi
 │   ├── app/
 │   │   ├── configs/       # Application configuration loading and writing
 │   │   ├── runtime/       # DetectionApp, Manager, Worker, Session, PluginManager
+│   │   ├── qml_models/    # Per-frame result table model FrameResultTableModel
 │   │   └── components/    # Rendering, saving, logging, performance monitoring
 │   ├── core/
 │   │   ├── base/          # Shared types, errors, plugin interfaces
@@ -125,15 +126,30 @@ The startup report interval is 300 ms. Changing between enabled levels or changi
 │   │   ├── cuda/          # CUDA device and preprocessing kernels
 │   │   └── performance/   # Monitor interfaces and timers
 │   └── plugins/
-│       ├── Hik/           # Hikvision camera frame-source plugin
-│       └── Performance/   # Performance plugin and Windows/Linux memory monitors
-├── qml/                  # Main window, dialogs, performance and log views
-├── tests/                # Qt Test sources
+│       ├── Hik/           # Hikvision camera frame-source plugin (with qml/ device dialog)
+│       └── Performance/   # Performance plugin and Windows/Linux memory monitors (with Memory/qml/ panel)
+├── qml/
+│   ├── windows/           # Main window, configuration/device dialogs, performance view
+│   └── components/        # UI components, result table view, log view
+├── tests/                 # Qt Test tests
+│   └── test_performance/  # Performance tests
 └── docs/
     ├── ARCHITECTURE.md
     └── assets/
         └── project-architecture.png
 ```
+
+## Result table display
+
+The backend currently uses `FrameResultTableModel` to store per-frame detection results and `FrameResultTableView` to display the per-frame detection results.
+
+Performance optimizations for table display during detection:
+- Added a throttling timer for model updates to prevent updating model data too frequently
+- Removed the full model rebuild when updating model data: rows are inserted when added and removed when reduced, then update signals are sent to the table view only for rows whose data changed (comparing whether the Box data is the same), reducing refresh overhead
+- Cached each row's display text when updating model data; `data()` returns the cached display text for the row, reducing the previous overhead of creating row text strings twice (once in `data()`, once when adding the result)
+- Added a `tableVisible` property to the backend App, controlled by a frontend `button`; when the `tableview` is not visible, results are not added to the model at all, avoiding refresh overhead while the table is hidden
+- Used `reuseItems` to reuse rows, reducing the overhead of rebuilding the model
+
 
 ## Build
 
@@ -226,16 +242,6 @@ Use a YOLO detection ONNX model with one float32 NCHW input `[1, 3, H, W]` and o
 
 Annotated images and videos are written below `<selected directory>/detection_results/` as `.jpg` and `.mp4`. This output is for visual review; it does not contain training labels or evaluation metrics. A write failure is reported and disables saving for that task while detection continues.
 
-## Planned updates
-
-- Change Worker execution from a Task queue to a Job queue. Manage Session creation/reuse around compatible Jobs and keep Manager state consistent with Worker ownership.
-- Further reduce full-frame transfers and CPU drawing in the GPU display path where the display integration allows it.
-- Validate GPU images, mixed image/video batches, invalid input, stride/color handling, and CPU/GPU preprocessing consistency before extending image decoding.
-- Continue the video-performance work described in [issue #1](https://github.com/fanyu99/YOLO-Realtime-Detector/issues/1): separate acquisition, inference, and UI delivery with a bounded queue after measuring the current bottlenecks. Keep job dropping/recreation and an extra postprocessing thread as design work rather than current functionality.
-- Extend monitoring beyond the current stage snapshots. [Issue #14](https://github.com/fanyu99/YOLO-Realtime-Detector/issues/14) records the monitoring direction; the interface, injection, timers, and non-modal panel are already present in this source revision.
-
-See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for development notes. Its opening section contains both implementation history and future work; the current execution description above follows the code.
-
 ## Troubleshooting
 
 | Symptom | Check |
@@ -245,7 +251,7 @@ See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for development notes. Its opening s
 | Missing `MvCameraControl` or startup DLL failure | Set `MVCAM_COMMON_RUNENV` (or `-DMVS_SDK_ROOT=`); check the deployed runtime and PATH. A missing DLL means the Hik layer was built, so the SDK was present at configure time |
 | GPU mode falls back | Check Toolkit/build support, CUDA/cuDNN/ORT runtime compatibility, GPU architecture, and the fallback log |
 | No stage rows in monitoring | Basic only collects end-to-end data; select Detailed/Full and run a job |
-| Off/On change does not apply | Startup monitor selection requires restart and currently comes from source configuration |
+| Off/On change does not apply | Switching between Off and enabled states requires a restart; related settings are saved in the shared configuration file |
 | Shifted boxes or wrong classes | Check model head format, input dimensions, class order, and preprocessing warnings |
 
 ## License

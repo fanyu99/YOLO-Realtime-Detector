@@ -10,44 +10,23 @@
 
 这是一个使用 Qt Quick/QML 编写界面、使用 C++ 完成取帧和推理的 YOLO 目标检测桌面项目。当前支持图片、视频文件、通过 FFmpeg 接入的普通摄像头，以及通过 MVS SDK 接入的海康工业相机。
 
-这个项目可以用来测试自己训练并导出格式为 ONNXRuntime 的 YOLO 模型，查看视频或摄像头的检测结果，回看已经处理过的画面，并保存带检测框的图片和视频。也可以通过这个项目了解 QML 与 C++ 如何交接、CPU/GPU 推理流程如何拆分，以及如何对各个阶段进行计时。当前只负责导出模型的推理，模型训练和数据集标注需要在其他工具中完成。
+这个项目可以用来测试自己训练并导出格式为 ONNXRuntime 的 YOLO 模型，查看视频或摄像头的检测结果，回看已经处理过的画面，并保存带检测框的图片和视频。
+也可以通过这个项目了解 QML 与 C++ 如何交接、CPU/GPU 推理流程如何拆分，以及如何对各个阶段进行计时。
 
 当前的构建和依赖部署主要面向 Windows x64。CMake 中含有 Windows 库文件和 DLL 的处理逻辑，其他平台需要继续调整构建与设备接入代码。
 
 ## 目录
 
-- [当前完成](#当前完成)
 - [技术栈](#技术栈)
 - [项目架构](#项目架构)
 - [性能监控](#性能监控)
+- [结果显示](#结果表格显示)
 - [目录结构](#目录结构)
 - [编译构建](#编译构建)
 - [使用与配置](#使用与配置)
 - [模型与输出](#模型与输出)
-- [后续计划](#后续计划)
 - [常见问题](#常见问题)
 - [许可证](#许可证)
-
-## 当前完成
-- 创建了统一的基于QT的插件模块化设计，使用统一的抽象接口PluginInterface作为所有插件的基类：（仍未完成真正的插件系统，后续需要进行完善**版本号、编译期枚举等问题**）
-    1. 创建了FrameSourcePluginInterface，作为所有帧源插件的基类,然后创建了HikFrameSourcePlugin海康相机插件类；
-    1. 创建了MemoryMonitorPluginInterface，作为内存监控插件的基类，创建了MemoryMonitorPlugin内存监控插件类，
-    其中，分为WinMemoryMonitor和LinuxMemoryMonitor两个子类，共同继承MemoryMonitor这个抽象类；
-    1. 创建了统一的插件管理类PluginManager，负责加载和管理所有的插件，内部保存有QPluginLoader用来加载插件
-    1. 将插件的配置添加到了统一的配置体系中，然后完善了ConfigWriter写入以及ConfigLoader加载配置的逻辑；
-- 添加了性能监控中的内存监控模块，添加了QML端的内存扇形图，用来显示内存使用情况；
-- 添加了两种系统中的内存监控器，用来获取内存占用快照信息；
-- 使用异步操作（QtConcurrent+QFuture）获取设备枚举结果，避免枚举设备功能的UI阻塞。
-- 新增统一配置文件和 `ConfigHelper`。启动时读取检测和监控配置，再通过 QML 对话框修改，替换当前写在代码里的默认值。
-- 完善 GPU 显示，在 GPU 图像上叠加 CPU NMS 检测框和 Qt Overlay，减少完整图像传回 CPU 以及 CPU 绘制。
-- 添加了Gpu设备侧的相关计时，包括预处理kernel以及Overlay互操作转换的计时
-- 完成单图片、视频、普通摄像头、海康工业相机和图片/视频混合批量检测。Manager 使用 Job 管理整体进度，Worker 执行其中的 Task。
-- 接通 CPU/GPU 两条推理流程。CPU 使用 BGR 帧；GPU 支持 FFmpeg 解码得到的 CUDA/NV12 帧，也支持将 CPU 图片上传到显存后进行推理。
-- 接入 FFmpeg 软解和 CUDA 硬解路径。海康相机的枚举、触发模式和采集逻辑封装在独立帧源中。
-- 拆分预处理、推理、解析和 NMS。CPU 使用 OpenCV 进行预处理，GPU 使用 BGR/NV12 CUDA kernel；后处理和 NMS 目前在 CPU 中完成。
-- 接通 fallback 信号和配置自愈。需要回退的错误由 Worker 重建 CPU 会话并向上同步，普通输入错误只影响当前任务。
-- 完成实时预览、有限容量的历史结果回看、任务取消，以及带检测框的图片/视频保存。
-- 新增非模态的性能监控页，显示整体统计、阶段耗时和日志。主界面目前也保留 LogView。
 
 ## 技术栈
 
@@ -65,7 +44,7 @@
 
 ## 项目架构
 
-当前架构由 QML 界面、应用层、核心层和插件层组成。下图展示了当前主要模块及其关系。点击图片可查看原始分辨率版本。
+当前架构由 QML 界面、应用层、核心层和插件层组成。以下是架构图：
 
 [![YOLO 项目架构图](docs/assets/project-architecture.png)](docs/assets/project-architecture.png)
 
@@ -138,6 +117,7 @@ GPU 图片：CPU BGR 帧 -> Session 上传显存 -> BGR CUDA kernel -> GpuDetect
 │   ├── app/
 │   │   ├── configs/       # 应用配置读写
 │   │   ├── runtime/       # DetectionApp、Manager、Worker、Session、PluginManager
+│   │   ├── qml_models/    # 每帧检测结果表格模型 FrameResultTableModel
 │   │   └── components/    # 结果渲染、保存、日志、性能监控
 │   ├── core/
 │   │   ├── base/          # 公共类型、错误、插件接口
@@ -147,15 +127,30 @@ GPU 图片：CPU BGR 帧 -> Session 上传显存 -> BGR CUDA kernel -> GpuDetect
 │   │   ├── cuda/          # CUDA 设备和预处理 kernel
 │   │   └── performance/   # 性能监控接口与计时器
 │   └── plugins/
-│       ├── Hik/           # 海康相机帧源插件
-│       └── Performance/   # 性能插件与 Windows/Linux 内存监控器
-├── qml/                  # 主界面、配置/设备对话框、性能与日志视图
-├── tests/                # Qt Test 测试
+│       ├── Hik/           # 海康相机帧源插件（含 qml/ 设备对话框）
+│       └── Performance/   # 性能插件与 Windows/Linux 内存监控器（含 Memory/qml/ 面板）
+├── qml/
+│   ├── windows/           # 主窗口、配置/设备对话框、性能视图
+│   └── components/        # 界面组件、结果表格视图、日志视图
+├── tests/                 # Qt Test 测试
+│   └── test_performance/  # 性能测试
 └── docs/
     ├── ARCHITECTURE.md   # 架构说明
     └── assets/
         └── project-architecture.png
 ```
+
+## 结果表格显示
+
+当前后端使用`FrameResultTableModel`进行每帧检测结果数据的保存，`FrameResultTableView`进行显示每帧的检测结果显示
+
+表格显示在检测中的性能优化：
+- 添加model更新的限流Timer，防止频繁更新model数据
+- 删除更新model数据时原本的model的重建，新增行时插入行，行减少时删除行，然后只在有更新的数据行（进行比较是否Box数据相同）中进行发送更新信号给tableview刷新，减少刷新开销
+- model更新数据时缓存每行的显示文本，`data()`返回对应行缓存的显示文本，减少之前行文本字符串创建两次的开销（data创建一次、添加结果时创建一次）
+- 后端App添加了`tableVisible`属性，由前端的`button`控制，在`tableview`不可见时直接不添加结果到model中，省去隐藏表格时的刷新开销
+- 使用`reuseItems`进行复用行，减少重建model时的开销
+
 
 ## 编译构建
 
