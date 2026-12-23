@@ -52,6 +52,7 @@ class DetectionApp : public QObject
 	Q_PROPERTY(QString activeViewMode READ activeViewMode NOTIFY activeViewModeChanged)			// 实际生效的预览模式
 	Q_PROPERTY(QList<ClassColorItem> clsClrInfo READ clsClrInfo NOTIFY clsClrInfoChanged)
 	Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+	Q_PROPERTY(bool tableVisible READ tableVisible WRITE setTableVisible NOTIFY tableVisibleChanged)	// 检测结果表格是否显示
 
 public:
 	 FrameResultTableModel* frameResultModel () const { return m_frameResultModel.get(); }
@@ -118,6 +119,8 @@ public:
 	Q_INVOKABLE void dismissBanner();							// qml 关闭横幅
 	QString frameSource() const;					// 当前应显示的帧源URL
 	Q_INVOKABLE void setSaveOptions(bool enabled, const QUrl& dir);	// 设置"保存推理结果"开关与目录
+	bool tableVisible () const { return m_tableVisible; }
+	Q_INVOKABLE void setTableVisible ( bool visible );
 	Q_INVOKABLE void nextResult();
 	Q_INVOKABLE void prevResult();
 	Q_INVOKABLE void followLatest();							// 退出回看，跟随实时画面
@@ -144,6 +147,7 @@ signals:
 	void saveOptionsChanged();
 	void preferredViewModeChanged();
 	void activeViewModeChanged();
+	void tableVisibleChanged();
 	void errorOccurred(const AppError& error);
 	void imageDetectionFinished(const DetectionResult& result);							// 图片检测完成
 	void videoDetectionFinished(const QVector<DetectionResult>& videoDetectionResult);	// 视频/摄像头检测完成
@@ -241,4 +245,6 @@ private:
 	QVector<ReviewItem> m_review;							// 回看缓冲的元信息(有界)
 	int m_reviewIndex = -1;									// -1 = 跟随实时画面
 	QElapsedTimer m_signalLimitTimer;							// 限制 revision 的通知频率(60fps)
+	QElapsedTimer m_resultLimitTimer;							// 限制结果表格的刷新频率(20fps)
+	bool m_tableVisible = false;								// 检测结果表格是否显示
 };

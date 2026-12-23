@@ -60,8 +60,11 @@ private:
 	QString classNameOf ( int cls ) const;
 	// 中心点（1位小数）
 	static QString centerText ( const Box& box );
+	// 预创建行文本
+	QStringList buildRowText ( const Box& box ) const;
 
-	QVector<Box> m_boxes;		// 当前帧的检测框
-	QStringList m_classNames;	// 类别名，与 box.cls 下标对应
+	QVector<Box> m_boxes;				// 当前帧的检测框
+	QVector<QStringList> m_rowTexts;	// 每行预格式化的显示文本
+	QStringList m_classNames;			// 类别名，与 box.cls 下标对应
 	quint64 m_currentFrameSeq{ 0 };
 };

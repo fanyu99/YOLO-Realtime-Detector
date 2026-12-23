@@ -14,7 +14,6 @@ namespace DetectionRenderer {
 		constexpr double kMaxUiScale = 8.0;
 
 		// 按画面短边推算一个整体缩放系数：
-		// 720p -> 0.67(会被夹到 0.75)，1080p -> 1.0，4K -> 2.0，20MP 工业相机 -> 约 3.7
 		double uiScale(const cv::Mat& img) {
 			const int shortSide = std::min(img.cols, img.rows);
 			const double s = static_cast<double>(shortSide) / kReferenceShortSide;

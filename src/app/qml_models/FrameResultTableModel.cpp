@@ -1,4 +1,13 @@
 #include "FrameResultTableModel.h"
+#include <algorithm>
+
+namespace {
+	// 比较两行是否完全相同，相同就没必要发更改信号给view刷新
+	bool boxIsEqual ( const Box& a, const Box& b ) {
+		return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h
+			&& a.conf == b.conf && a.cls == b.cls;
+	}
+}
 
 FrameResultTableModel::FrameResultTableModel ( QObject* parent ) : QAbstractTableModel ( parent ) {
 }
@@ -25,6 +34,16 @@ QString FrameResultTableModel::centerText ( const Box& box ) {
 		.arg ( QString::number ( box.y, 'f', 1 ) );
 }
 
+QStringList FrameResultTableModel::buildRowText ( const Box& box ) const {
+	return {
+		classNameOf ( box.cls ),
+		QString::number ( box.conf, 'f', 3 ),
+		centerText ( box ),
+		QString::number ( box.w, 'f', 1 ),
+		QString::number ( box.h, 'f', 1 ),
+	};
+}
+
 QVariant FrameResultTableModel::data ( const QModelIndex& index, int role ) const {
 	if (!index.isValid () || index.row () < 0 || index.row () >= m_boxes.size ())
 		return {};
@@ -32,20 +51,16 @@ QVariant FrameResultTableModel::data ( const QModelIndex& index, int role ) cons
 	const Box& box = m_boxes[index.row ()];
 
 	if (role == Qt::DisplayRole) {
-		switch (index.column ()) {
-		case ClassName:  return classNameOf ( box.cls );
-		case Confidence: return QString::number ( box.conf, 'f', 3 );
-		case Center:     return centerText ( box );
-		case Width:      return QString::number ( box.w, 'f', 1 );
-		case Height:     return QString::number ( box.h, 'f', 1 );
-		default:         return {};
-		}
+		const int column = index.column ();
+		if (column >= 0 && column < ColumnCount)
+			return m_rowTexts[index.row ()][column];
+		return {};
 	}
 
 	switch (role) {
-	case ClassNameRole:  return classNameOf ( box.cls );
+	case ClassNameRole:  return m_rowTexts[index.row ()][ClassName];
 	case ConfidenceRole: return box.conf;
-	case CenterRole:     return centerText ( box );
+	case CenterRole:     return m_rowTexts[index.row ()][Center];
 	case WidthRole:      return box.w;
 	case HeightRole:     return box.h;
 	default:             return {};
@@ -86,27 +101,46 @@ void FrameResultTableModel::setClassNames ( const QStringList& classNames ) {
 	if (m_classNames == classNames)
 		return;
 	m_classNames = classNames;
+	for (int row = 0; row < m_boxes.size (); ++row)
+		m_rowTexts[row][ClassName] = classNameOf ( m_boxes[row].cls );
 	if (!m_boxes.isEmpty ())
 		emit dataChanged ( index ( 0, ClassName ),
-						   index ( static_cast<int>(m_boxes.size ()) - 1, static_cast<int>(ColumnCount) - 1 ),
+						   index ( static_cast<int>(m_boxes.size ()) - 1, ClassName ),
 						   { Qt::DisplayRole, ClassNameRole } );
 }
 
 void FrameResultTableModel::appendResult ( const QVector<Box>& result ) {
 	++m_currentFrameSeq;
-	// 复用表格数据：
-	if (result.size () != m_boxes.size ()) {
-		// 表格行数变了，重置model
-		beginResetModel ();
-		m_boxes = result;
-		endResetModel ();
-	} else {
-		//表格行数没变就覆盖数据不重建
-		m_boxes = result;
-		if (!m_boxes.isEmpty ())
-			emit dataChanged ( index ( 0, 0 ),
-							   index ( static_cast<int>(m_boxes.size ()) - 1, static_cast<int>(ColumnCount) - 1 ) );
+
+	const int oldCount = static_cast<int>(m_boxes.size ());
+	const int newCount = static_cast<int>(result.size ());
+
+	if (newCount > oldCount) {		 // 新增行insertRows
+		beginInsertRows ( QModelIndex (), oldCount, newCount - 1 );
+		for (int i = oldCount; i < newCount; ++i) {
+			m_boxes.append ( result[i] );
+			m_rowTexts.append ( buildRowText ( result[i] ) );
+		}
+		endInsertRows ();
+	} else if (newCount < oldCount) {	  // 删除行
+		beginRemoveRows ( QModelIndex (), newCount, oldCount - 1 );
+		m_boxes.resize ( newCount );
+		m_rowTexts.resize ( newCount );
+		endRemoveRows ();
 	}
+
+	// 行数一样，就进行更新
+	// 只发不同的行变更信号进行view刷新
+	const int common = std::min ( oldCount, newCount );
+	for (int row = 0; row < common; ++row) {
+		if (boxIsEqual ( m_boxes[row], result[row] ))
+			continue;
+		m_boxes[row] = result[row];
+		m_rowTexts[row] = buildRowText ( result[row] );
+		emit dataChanged ( index ( row, 0 ),
+						   index ( row, static_cast<int>(ColumnCount) - 1 ) );
+	}
+
 	emit currentFrameSeqChanged ();
 	emit objectCountChanged ();
 }
@@ -114,6 +148,7 @@ void FrameResultTableModel::appendResult ( const QVector<Box>& result ) {
 void FrameResultTableModel::reset () {
 	beginResetModel ();
 	m_boxes.clear ();
+	m_rowTexts.clear ();
 	m_currentFrameSeq = 0;
 	endResetModel ();
 	emit currentFrameSeqChanged ();

@@ -94,7 +94,6 @@ cv::Size FfmpegFrameSource::frameSize() const {
 }
 
 QString FfmpegFrameSource::displayName() const {
-	// 设备源优先展示友好名（如 "ASUS FHD webcam"），而不是 "video=..." 输入串
 	if (m_config.deviceDisplayName && !m_config.deviceDisplayName->isEmpty())
 		return *m_config.deviceDisplayName;
 	if (m_config.isDevice())

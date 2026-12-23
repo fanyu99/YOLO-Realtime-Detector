@@ -14,6 +14,7 @@ namespace TimeBases {
 	inline constexpr int    DefaultDecodeReadTimeoutMs = 5000;	// FFmpeg 读取超时
 	inline constexpr int    DefaultDecodeConnectTimeoutMs = 5000;	// FFmpeg 连接超时
 	inline constexpr int    DefaultFrameNotifyIntervalMs = 16;	// 画面刷新通知限流(~60fps)
+	inline constexpr int    DefaultFrameResultAppendIntervalMs = 50;	// 检测结果表格刷新限流(~20fps)
 	inline constexpr double DefaultVideoWriterFps = 25.0;		// 帧源未知时的录像帧率
 	inline constexpr int    DefaultHikFrameTimeoutMs = 1000;	// 海康取帧超时
 	inline constexpr int    DefaultHikFrameRetryTimeoutMs = 500;	// 海康取帧重试超时
