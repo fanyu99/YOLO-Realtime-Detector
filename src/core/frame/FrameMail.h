@@ -23,18 +23,18 @@ public:
 		}
 		// 旧快照被覆盖，计数
 		if (old)
-			m_dropped.fetch_add ( 1, std::memory_order_relaxed );
+			m_dropped.fetch_add ( 1, std::memory_order_acq_rel );
 	}
 	// 获取丢弃的帧数
-	quint64 dropped ()const { return m_dropped.load ( std::memory_order_relaxed ); }
+	quint64 dropped ()const { return m_dropped.load ( std::memory_order_acquire ); }
 	// 取出最新的快照（置空）， App在UI线程调用
 	FrameSnapshotPtr take () {
 		std::lock_guard<std::mutex> lock ( m_mutex );
 		return std::exchange ( m_snapshot, nullptr );
 	}
 	// 判断是否能够进行GPU互操作
-	bool isNativeOk () const { return m_nativeOk.load ( std::memory_order_relaxed ); }
-	void setNativeOk(bool ok) { m_nativeOk.store ( ok, std::memory_order_relaxed ); }
+	bool isNativeOk () const { return m_nativeOk.load ( std::memory_order_acquire ); }
+	void setNativeOk(bool ok) { m_nativeOk.store ( ok, std::memory_order_release ); }
 private:
 	mutable std::mutex m_mutex;
 	FrameSnapshotPtr m_snapshot{nullptr};   // 最新快照

@@ -36,6 +36,7 @@ class DetectionApp : public QObject
 	Q_PROPERTY(QStringList classNames READ classNames NOTIFY configChanged)						// 类别名列表
 	Q_PROPERTY(float progress READ progress NOTIFY progressChanged)								// 当前作业进度 0..1
 	Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)											// 是否有作业在跑
+	Q_PROPERTY(bool paused READ paused NOTIFY pausedChanged)									// 当前作业是否暂停
 	Q_PROPERTY(bool progressIndeterminate READ progressIndeterminate NOTIFY progressChanged)	// 总量未知(摄像头)
 	Q_PROPERTY(int frameRevision READ frameRevision NOTIFY frameRevisionChanged)				// 帧刷新计数
 	//当前的帧源URL
@@ -80,6 +81,7 @@ public:
 	QStringList classNames() const;
 	float progress() const { return m_progress; }
 	bool busy() const { return m_busy; }
+	bool paused() const { return m_paused; }
 	bool progressIndeterminate() const { return m_progressIndeterminate; }
 	int frameRevision() const { return m_frameRevision; }
 	bool saveResultsEnabled() const { return m_saveEnabled; }
@@ -116,6 +118,8 @@ public:
 	Q_INVOKABLE void ffmpegVideoDevices(const QString& formatName = QString()) ;	// 枚举 ffmpeg video 输入设备(供选择对话框填列表，阻塞操作)
 	Q_INVOKABLE quint64 submitBatch(const QList<QUrl>& urls);	// qml 批量检测：一个 Job 含多个 Task
 	Q_INVOKABLE void cancelCurrentJob();						// qml 停止按钮
+	Q_INVOKABLE void pauseCurrentJob();							// qml 暂停按钮
+	Q_INVOKABLE void resumeCurrentJob();						// qml 恢复按钮
 	Q_INVOKABLE void dismissBanner();							// qml 关闭横幅
 	QString frameSource() const;					// 当前应显示的帧源URL
 	Q_INVOKABLE void setSaveOptions(bool enabled, const QUrl& dir);	// 设置"保存推理结果"开关与目录
@@ -141,6 +145,7 @@ signals:
 	void configChanged();
 	void progressChanged();
 	void busyChanged();
+	void pausedChanged();
 	void frameRevisionChanged();
 	void bannerChanged();
 	void reviewChanged();
@@ -189,6 +194,7 @@ private:
 	// 将当前的ViewMode、FlowMode、是否保存、Overlay是否可用映射为显示/保存需求
 	DisplaySaveStatus makeDisplaySaveStatus();
 	void setBusy(bool busy);
+	void setPaused(bool paused);
 	void setState(quint64 currentJobId,bool progressInterminate, bool busy ); // 设置App状态
 	// Manager 的作业事件 -> App 的 QML 接口
 	void onJobStarted(quint64 jobId);
@@ -236,6 +242,7 @@ private:
 	quint64 m_currentJobId = 0;								// 当前作业(0 表示空闲)
 	float m_progress = 0.0f;
 	bool m_busy = false;
+	bool m_paused = false;									// 当前作业是否暂停
 	bool m_progressIndeterminate = false;
 	int m_frameRevision = 0;
 	bool m_saveEnabled = false;								// 是否保存推理结果(由 QML 设置)

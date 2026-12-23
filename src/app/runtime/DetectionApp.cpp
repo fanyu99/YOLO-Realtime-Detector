@@ -253,7 +253,16 @@ void DetectionApp::setBusy ( bool busy ) {
 	if (m_busy == busy)
 		return;
 	m_busy = busy;
+	if (!busy)
+		setPaused ( false );	// 作业结束时暂停状态一并复位
 	emit busyChanged ();
+}
+
+void DetectionApp::setPaused ( bool paused ) {
+	if (m_paused == paused)
+		return;
+	m_paused = paused;
+	emit pausedChanged ();
 }
 
 // qml侧调用: 检测
@@ -438,6 +447,34 @@ void DetectionApp::cancelCurrentJob () {
 		return;
 	}
 	Logger::instance ()->info ( QStringLiteral ( "[DetectionApp]: 已请求停止当前检测" ) );
+}
+
+// qml侧调用: 暂停当前检测
+void DetectionApp::pauseCurrentJob () {
+	if (m_currentJobId == 0) {
+		Logger::instance ()->info ( QStringLiteral ( "[DetectionApp]: 当前没有正在执行的检测" ) );
+		return;
+	}
+	if (m_paused)
+		return;
+	if (!m_manager->pause ( m_currentJobId )) {
+		Logger::instance ()->warning ( QStringLiteral ( "[DetectionApp]: 暂停失败，作业可能已经结束" ) );
+		return;
+	}
+	setPaused ( true );
+	Logger::instance ()->info ( QStringLiteral ( "[DetectionApp]: 已请求暂停当前检测" ) );
+}
+
+// qml侧调用: 恢复当前检测
+void DetectionApp::resumeCurrentJob () {
+	if (!m_paused)
+		return;
+	if (m_currentJobId == 0 || !m_manager->resume ( m_currentJobId )) {
+		setPaused ( false );
+		return;
+	}
+	setPaused ( false );
+	Logger::instance ()->info ( QStringLiteral ( "[DetectionApp]: 已请求恢复当前检测" ) );
 }
 
 // qml侧调用: 关闭警告横幅

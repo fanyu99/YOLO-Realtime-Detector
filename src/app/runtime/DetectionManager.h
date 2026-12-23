@@ -46,6 +46,9 @@ public:
 	quint64 submit(DetectionJob job);				// 通用入口
 
 	bool cancel(quint64 jobId);
+	bool pause(quint64 jobId);
+	bool resume(quint64 jobId);
+	bool isPaused(quint64 jobId) const;
 	float progress(quint64 jobId) const;			// 0-1；总量未知时返回 0
 	bool indeterminate(quint64 jobId) const;		// 总量未知（如摄像头流）
 	bool isContained(quint64 jobId) const;	   // 是否包含Job
@@ -91,6 +94,7 @@ private:
 	QHash<quint64, TaskSharedPtr> m_jobs;			// jobId : 共享状态
 	QHash<quint64, int> m_pendingTasks;				// jobId : 尚未结束的 Task 数
 	QSet<quint64> m_startedJobs;					// 已经发过 jobStarted 的作业(保证一个 Job 只发一次)
+	QSet<quint64> m_pausedJobs;						// 已被请求暂停的作业
 	quint64 m_nextJobId = 0;
 	quint64 m_nextTaskId = 0;
 	DetectorConfig m_config;

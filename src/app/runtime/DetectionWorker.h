@@ -33,7 +33,7 @@ public:
 
 	bool start();					// 启动工作线程；失败返回 false
 	void stop();					// 停止工作线程，并丢弃队列中尚未开始的 Task
-	bool isRunning() const { return m_running.load(std::memory_order_relaxed); }
+	bool isRunning() const { return m_running.load(std::memory_order_acquire); }
 
 	// 投递任务（由 Manager 调用，线程安全）。
 	// 返回 false 表示未启动或任务为空，调用方据此上报失败。
@@ -45,6 +45,11 @@ public:
 	// fallback机制函数，校验错误是否存在fallback，存在则返回true,并发送fallback信号以及重建Session、自愈配置
 	// 如果致命，不做自愈
 	bool fallbackIf( const DetectionError& error, bool fatal = false );
+
+	// 设置暂停
+	void requestPause ();
+	// 恢复工作
+	void resume ();  
 
 signals:
 	void frameSnapshotPosted (); // 帧快照入邮箱,通知App取走
@@ -104,4 +109,5 @@ private:
 	mutable std::mutex m_mutex;					// 保护 m_queue
 	std::condition_variable m_cv;
 	std::atomic<bool> m_running{ false };
+	std::atomic<bool> m_paused{ false }; // 是否暂停
 };

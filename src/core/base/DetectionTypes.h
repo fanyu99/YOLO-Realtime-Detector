@@ -296,38 +296,38 @@ struct TaskShared {
 
 	// 请求取消：Manager 在 GUI 线程调用，worker 在 worker 线程读取
 	void requestCancel() {
-		cancelRequested.store( true, std::memory_order_relaxed );
-		status.store( DetectionTaskStatus::Cancelled, std::memory_order_relaxed );
+		cancelRequested.store( true, std::memory_order_release );
+		status.store( DetectionTaskStatus::Cancelled, std::memory_order_release );
 	}
 	bool cancelled() const {
-		return cancelRequested.load( std::memory_order_relaxed );
+		return cancelRequested.load( std::memory_order_acquire );
 	}
 
 	// 一个 Task 结束、下一个 Task 开始前调用：把上一个 Task 的单元进度清掉
 	void resetCurrentUnit() {
-		currentUnitDone.store( 0, std::memory_order_relaxed );
-		currentUnitTotal.store( 0, std::memory_order_relaxed );
+		currentUnitDone.store( 0, std::memory_order_release );
+		currentUnitTotal.store( 0, std::memory_order_release );
 	}
 
 	// 进度 
 	float progress() const {
-		const int tasks = totalTasks.load( std::memory_order_relaxed );
+		const int tasks = totalTasks.load( std::memory_order_acquire );
 		if (tasks <= 0) return 0.0f;
 
-		const int ut = currentUnitTotal.load( std::memory_order_relaxed );
+		const int ut = currentUnitTotal.load( std::memory_order_acquire );
 		const float frac = ut > 0
-			? static_cast<float>(currentUnitDone.load( std::memory_order_relaxed )) / static_cast<float>(ut)
+			? static_cast<float>(currentUnitDone.load( std::memory_order_acquire )) / static_cast<float>(ut)
 			: 0.0f;
 
-		const float p = (static_cast<float>(completedTasks.load( std::memory_order_relaxed )) + frac)
+		const float p = (static_cast<float>(completedTasks.load( std::memory_order_acquire )) + frac)
 			/ static_cast<float>(tasks);
 		return p < 0.0f ? 0.0f : (p > 1.0f ? 1.0f : p);
 	}
 
 	// 摄像头流不计算进度
 	bool indeterminate() const {
-		return totalTasks.load( std::memory_order_relaxed ) == 1
-			&& currentUnitTotal.load( std::memory_order_relaxed ) == 0;
+		return totalTasks.load( std::memory_order_acquire ) == 1
+			&& currentUnitTotal.load( std::memory_order_acquire ) == 0;
 	}
 };
 using TaskSharedPtr = std::shared_ptr<TaskShared>;

@@ -17,7 +17,6 @@ QUrl FfmpegDecoder::getUrl() const {
 	return m_config.url;
 }
 
-// ====== 采集设备枚举 ======
 
 // 当前平台的默认视频采集输入格式
 QString FfmpegDecoder::defaultVideoInputFormat() {
@@ -145,7 +144,6 @@ QString FfmpegDecoder::deviceFallbackInput( const FfmpegDeviceInfo& device, cons
 	return QStringLiteral( "video=%1" ).arg( device.originalId );
 }
 
-// ==========
 StreamInfo FfmpegDecoder::getStreamInfo() const {
 	return m_streamInfo;
 }
@@ -155,14 +153,14 @@ DecodeError FfmpegDecoder::getLastError() const {
 }
 
 bool FfmpegDecoder::isOpened() const {
-	return m_running.load( std::memory_order_relaxed );
+	return m_running.load( std::memory_order_acquire );
 }
 void FfmpegDecoder::close() {
 	// 请求停止
 	requestStop();
 	// 释放资源
 	this->reset();
-	m_running.store( false, std::memory_order_relaxed );  // 不再运行
+	m_running.store( false, std::memory_order_release );  // 不再运行
 }
 // 设置配置(注意需要在未解码时使用，正在解码时触发错误，不会静默更新)
 void FfmpegDecoder::setConfig( const DecodeConfig& config ) {
@@ -184,25 +182,25 @@ void FfmpegDecoder::setHwDevice( AVBufferRef* hwDevice ) {
 void  FfmpegDecoder::requestStop() {
 	{
 		std::lock_guard<std::mutex> lock( m_pauseMutex );
-		m_interruptContex.stop.store( true, std::memory_order_relaxed );
+		m_interruptContex.stop.store( true, std::memory_order_release );
 	}
 	m_pauseCV.notify_all(); // 唤醒阻塞进程，防止因为中断而不能够进行停止
 }
 // 是否请求停止
 bool FfmpegDecoder::isStopRequested() const {
-	return m_interruptContex.stop.load( std::memory_order_relaxed );
+	return m_interruptContex.stop.load( std::memory_order_acquire );
 }
 // 设置暂停/恢复（线程安全）
 void FfmpegDecoder::setPaused( bool pause ) {
 	{
 		std::lock_guard<std::mutex> lock( m_pauseMutex );
-		m_interruptContex.pause.store( pause, std::memory_order_relaxed );
+		m_interruptContex.pause.store( pause, std::memory_order_release );
 	}
 	m_pauseCV.notify_all(); // 唤醒阻塞进程，防止因为中断而不能够进行停止
 }
 // 是否暂停
 bool FfmpegDecoder::isPaused() const {
-	return m_interruptContex.pause.load( std::memory_order_relaxed );
+	return m_interruptContex.pause.load( std::memory_order_acquire );
 }
 
 DecodeStatistics FfmpegDecoder::getStatistics() const {
@@ -656,7 +654,7 @@ bool FfmpegDecoder::open() {
 			? QStringLiteral( "设备输入无效: %1" ).arg( *m_config.deviceInput )
 			: QStringLiteral( "URL无效: %1" ).arg( m_config.url.toString() );
 		m_lastError = DecodeError::OpenFailedError( what );
-		m_running.store(false,std::memory_order_relaxed);
+		m_running.store(false, std::memory_order_release);
 		return false;
 	}
 	// 初始化
@@ -670,7 +668,7 @@ bool FfmpegDecoder::open() {
 	if (!OK) {
 		m_streamInfo.reset();
 		releaseResources();
-		m_running.store( false, std::memory_order_relaxed );
+		m_running.store( false, std::memory_order_release );
 		return false;
 	}
 	return true;

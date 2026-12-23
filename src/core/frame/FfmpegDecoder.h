@@ -84,8 +84,8 @@ namespace FfmpegDecode {
 
 		// 重置停止和暂停标志
 		void resetStatus() {
-			pause.store( false, std::memory_order_relaxed );
-			stop.store( false, std::memory_order_relaxed );
+			pause.store( false, std::memory_order_release );
+			stop.store( false, std::memory_order_release );
 		}
 
 		// 是否超时
@@ -101,7 +101,7 @@ namespace FfmpegDecode {
 		if (!ctx)
 			return 0;
 		// 检查是否终止/停止
-		if (ctx->pause.load( std::memory_order_relaxed ) || ctx->stop.load( std::memory_order_relaxed ))
+		if (ctx->pause.load( std::memory_order_acquire ) || ctx->stop.load( std::memory_order_acquire ))
 			return 1;
 		// 检查是否超时
 		if (ctx->isTimeout())

@@ -56,6 +56,7 @@ DetectionTask
 ---
 
 ### 正在进行的更改：
+- 完成预览的暂停功能，后端添加任务暂停状态机、ffmpegDecoder添加暂停逻辑，QML端添加暂停按钮和状态显示
 - 添加各种测试到tests中并添加tests到CI中进行自动化测试
 
 

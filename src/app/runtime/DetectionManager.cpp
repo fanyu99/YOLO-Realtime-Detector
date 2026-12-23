@@ -67,6 +67,7 @@ void DetectionManager::shutdown() {
 	}
 	m_jobs.clear();
 	m_pendingTasks.clear();
+	m_pausedJobs.clear();
 }
 
 // 提交作业
@@ -132,7 +133,7 @@ quint64 DetectionManager::dispatch(DetectionJob job) {
 
 	const int total = static_cast<int>(job.tasks.size());
 
-	job.shared->totalTasks.store(total, std::memory_order_relaxed);
+	job.shared->totalTasks.store(total, std::memory_order_release);
 
 	m_jobs.insert(job.jobId, job.shared);
 	m_pendingTasks.insert(job.jobId, total);
@@ -168,8 +169,37 @@ bool DetectionManager::cancel(quint64 jobId) {
 
 	// 只是置一个原子标志：worker 在每个工作单元边界检查它
 	shared->requestCancel();
+	// 取消需要立刻解除暂停，避免 worker 停在暂停等待里
+	m_pausedJobs.remove(jobId);
+	if (m_worker)
+		m_worker->resume();
 	Logger::instance()->info(QStringLiteral("[DetectionManager]: 请求取消作业 ") + QString::number(jobId));
 	return true;
+}
+
+bool DetectionManager::pause(quint64 jobId) {
+	if (!m_jobs.contains(jobId) || !m_worker)
+		return false;
+	if (m_pausedJobs.contains(jobId))
+		return true;
+	m_pausedJobs.insert(jobId);
+	m_worker->requestPause();
+	Logger::instance()->info(QStringLiteral("[DetectionManager]: 请求暂停作业 ") + QString::number(jobId));
+	return true;
+}
+
+bool DetectionManager::resume(quint64 jobId) {
+	if (!m_pausedJobs.contains(jobId))
+		return false;
+	m_pausedJobs.remove(jobId);
+	if (m_worker)
+		m_worker->resume();
+	Logger::instance()->info(QStringLiteral("[DetectionManager]: 请求恢复作业 ") + QString::number(jobId));
+	return true;
+}
+
+bool DetectionManager::isPaused(quint64 jobId) const {
+	return m_pausedJobs.contains(jobId);
 }
 
 float DetectionManager::progress(quint64 jobId) const {
@@ -231,9 +261,9 @@ void DetectionManager::advanceTaskCounters(quint64 jobId, bool failed) {
 	if (!shared)
 		return;
 
-	shared->completedTasks.fetch_add(1, std::memory_order_relaxed);
+	shared->completedTasks.fetch_add(1, std::memory_order_acq_rel);
 	if (failed)
-		shared->failedTasks.fetch_add(1, std::memory_order_relaxed);
+		shared->failedTasks.fetch_add(1, std::memory_order_acq_rel);
 	shared->resetCurrentUnit();			// 当前 Task 结束，单元比例归零
 
 	emit jobProgress(jobId, shared->progress());
@@ -276,12 +306,14 @@ void DetectionManager::settleTask(quint64 jobId, bool failed, bool cancelled,
 	}
 	m_pendingTasks.remove(jobId);
 	m_startedJobs.remove(jobId);		// 作业收尾，允许同 id 复用（也防止集合无限增长）
+	if (m_pausedJobs.remove(jobId) && m_worker)
+		m_worker->resume();		// 作业已收尾，清掉暂停状态避免影响后续作业
 
 	const TaskSharedPtr shared = m_jobs.value(jobId);
-	const int total = shared ? shared->totalTasks.load(std::memory_order_relaxed) : 0;
-	const int failedCount = shared ? shared->failedTasks.load(std::memory_order_relaxed) : 0;
+	const int total = shared ? shared->totalTasks.load(std::memory_order_acquire) : 0;
+	const int failedCount = shared ? shared->failedTasks.load(std::memory_order_acquire) : 0;
 	const DetectionJobType type = shared ? shared->jobType : DetectionJobType::SingleImage;
-	const int saved = shared ? shared->savedFiles.load(std::memory_order_relaxed) : 0;
+	const int saved = shared ? shared->savedFiles.load(std::memory_order_acquire) : 0;
 	const QString saveDir = shared ? shared->display_saveStatus.saveDir : QString();
 	m_jobs.remove(jobId);
 

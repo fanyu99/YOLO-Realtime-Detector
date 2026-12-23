@@ -54,6 +54,22 @@ bool DetectionWorker::fallbackIf ( const DetectionError& error, bool fatal ) {
 	return false;
 }
 
+//设置暂停
+void DetectionWorker::requestPause () {
+	if (m_paused.load ( std::memory_order_acquire ))
+		return;
+	m_paused.store ( true, std::memory_order_release );
+	// 设置session中的暂停状态……
+	m_cv.notify_all (); // 通知工作线程检查暂停状态
+}
+void DetectionWorker::resume () {
+	if (m_paused.load ( std::memory_order_acquire ))
+		return;
+	m_paused.store ( false, std::memory_order_release );
+	// 恢复session中的暂停状态……
+	m_cv.notify_all ();
+}
+
 DetectionWorker::DetectionWorker ( QObject* parent ) : QObject ( parent ) {}
 
 DetectionWorker::~DetectionWorker () {
@@ -62,7 +78,7 @@ DetectionWorker::~DetectionWorker () {
 
 // 设置配置
 void DetectionWorker::setConfig ( const DetectorConfig& config ) {
-	if (m_running.load ( std::memory_order_relaxed )) {
+	if (m_running.load ( std::memory_order_acquire )) {
 		Logger::instance ()->warning ( QStringLiteral ( "[DetectionWorker]: 工作线程运行中，忽略配置变更" ) );
 		return;
 	}
@@ -71,7 +87,7 @@ void DetectionWorker::setConfig ( const DetectorConfig& config ) {
 
 // 启动工作线程
 bool DetectionWorker::start () {
-	if (m_running.load ( std::memory_order_relaxed ))
+	if (m_running.load ( std::memory_order_acquire ))
 		return true;							// 已在运行
 
 	if (m_config.model_path.isEmpty ()) {
@@ -79,7 +95,7 @@ bool DetectionWorker::start () {
 		return false;
 	}
 
-	m_running.store ( true, std::memory_order_relaxed );
+	m_running.store ( true, std::memory_order_release );
 
 	m_thread = std::unique_ptr<QThread> ( QThread::create ( [ this ] () {
 		try {
@@ -99,7 +115,7 @@ bool DetectionWorker::start () {
 				DetectionErrorCategory::Other, DetectionErrorCode::UnknownError ) );
 		}
 		// 线程结束: 复位状态
-		m_running.store ( false, std::memory_order_relaxed );
+		m_running.store ( false, std::memory_order_release );
 		} ) );
 	// 启动线程
 	if (m_thread)
@@ -115,7 +131,7 @@ void DetectionWorker::stop () {
 		return;
 
 	std::vector<quint64> dropped;	 // 丢弃的JobId
-	m_running.store ( false, std::memory_order_relaxed );
+	m_running.store ( false, std::memory_order_release );
 	{
 		std::lock_guard<std::mutex> lock ( m_mutex );
 		// 丢弃尚未开始的 Task,让 Manager 知道
@@ -145,7 +161,7 @@ bool DetectionWorker::submit ( std::unique_ptr<DetectionTask> task ) {
 
 	{
 		std::lock_guard<std::mutex> lock ( m_mutex );
-		if (!m_running.load ( std::memory_order_relaxed ))
+		if (!m_running.load ( std::memory_order_acquire ))
 			return false;
 		m_queue.push ( std::move ( task ) );
 	}
@@ -247,10 +263,11 @@ void DetectionWorker::work () {
 			std::unique_lock<std::mutex> lock ( m_mutex );
 			m_cv.wait ( lock, [ this ] () {
 				// 任务队列不为空或者停止时不阻塞
-				return !m_running.load ( std::memory_order_relaxed ) || !m_queue.empty ();
+				// 暂停时进行阻塞
+				return !m_running.load ( std::memory_order_acquire ) || (!m_queue.empty () && !m_paused.load ( std::memory_order_acquire ));
 				} );
 			// 如果停止,直接退出
-			if (!m_running.load ( std::memory_order_relaxed ))
+			if (!m_running.load ( std::memory_order_acquire ))
 				break;
 			// 取任务
 			task = std::move ( m_queue.front () );
@@ -297,12 +314,12 @@ void DetectionWorker::failTaskIfUnfinished ( DetectionTask& task ) {
 	const TaskSharedPtr shared = task.shared;
 	if (!shared)
 		return;
-	const DetectionTaskStatus st = shared->status.load ( std::memory_order_relaxed );
+	const DetectionTaskStatus st = shared->status.load ( std::memory_order_acquire );
 	if (st == DetectionTaskStatus::Completed || st == DetectionTaskStatus::Failed
 		|| st == DetectionTaskStatus::Cancelled)
 		return;
 	// 失败计数由 Manager 在收到 taskFailed 时累加，这里不再自己加
-	shared->status.store ( DetectionTaskStatus::Failed, std::memory_order_relaxed );
+	shared->status.store ( DetectionTaskStatus::Failed, std::memory_order_release );
 	emit taskFailed ( task.jobId, m_lastError );
 }
 
@@ -317,7 +334,7 @@ void DetectionWorker::execute ( DetectionTask& task ) {
 		return;
 	}
 
-	shared->status.store ( DetectionTaskStatus::Running, std::memory_order_relaxed );
+	shared->status.store ( DetectionTaskStatus::Running, std::memory_order_release );
 	shared->resetCurrentUnit ();			// 清掉上一个 Task 留下的单元进度
 	emit taskStarted ( task.jobId );
 
@@ -353,23 +370,23 @@ void DetectionWorker::execute ( DetectionTask& task ) {
 
 	// 执行结束,更新共享状态并emit信号
 	if (shared->cancelled ()) {
-		shared->status.store ( DetectionTaskStatus::Cancelled, std::memory_order_relaxed );
+		shared->status.store ( DetectionTaskStatus::Cancelled, std::memory_order_release );
 		emit taskCancelled ( task.jobId );
 	}
 	else if (!ok) {		 // 执行失败（失败计数由 Manager 在收到 taskFailed 时累加）
-		shared->status.store ( DetectionTaskStatus::Failed, std::memory_order_relaxed );
+		shared->status.store ( DetectionTaskStatus::Failed, std::memory_order_release );
 
 		emit taskFailed ( task.jobId, m_lastError );
 	}
 	else {
-		shared->status.store ( DetectionTaskStatus::Completed, std::memory_order_relaxed );
+		shared->status.store ( DetectionTaskStatus::Completed, std::memory_order_release );
 		emit taskCompleted ( task.jobId, task.results );
 	}
 }
 
 // 单张图像
 bool DetectionWorker::runImage ( DetectionTask& task ) {
-	task.shared->currentUnitTotal.store ( 1, std::memory_order_relaxed );
+	task.shared->currentUnitTotal.store ( 1, std::memory_order_release );
 
 	// 广义端到端
 	QElapsedTimer frameClock;
@@ -428,7 +445,7 @@ bool DetectionWorker::runStream ( DetectionTask& task ) {
 	FrameSource& source = *task.source;
 
 	// 预读总帧数：摄像头返回 0，代表总量未知（UI 显示忙碌）
-	task.shared->currentUnitTotal.store ( static_cast<int>(source.totalFrames ()), std::memory_order_relaxed );
+	task.shared->currentUnitTotal.store ( static_cast<int>(source.totalFrames ()), std::memory_order_release );
 
 	DetectionResultSaver saver;
 	const cv::Size size = source.frameSize ();
@@ -516,8 +533,8 @@ cv::Mat DetectionWorker::displayResult ( DetectionTask& task, const FrameHandleP
 		// GPU数据但是互操作失效，将其下载到CPU后打包
 		if (handle->memoryType () == MemoryType::GPU && !overlayNativeOk ()) {
 			if (cpuMat.empty ())
-				return matWithBoxes;	
-			snapHandle = std::make_shared<CpuFrameHandle> ( cpuMat, static_cast<int>( seq ) );
+				return matWithBoxes;
+			snapHandle = std::make_shared<CpuFrameHandle> ( cpuMat, static_cast<int>(seq) );
 		}
 		// 打包到快照（显示数据准备）
 		{
@@ -552,7 +569,7 @@ void DetectionWorker::finishUnit ( DetectionTask& task, const FrameHandlePtr& ha
 		// 保存计时
 		ScopedStageTimer saveTimer ( m_monitor, PerformanceStage::Save );
 		if (saver.write ( canvas )) {
-			task.shared->savedFiles.fetch_add ( 1, std::memory_order_relaxed );
+			task.shared->savedFiles.fetch_add ( 1, std::memory_order_acq_rel );
 		}
 		else {
 			// 写失败只报一次，然后停掉保存，避免逐帧刷屏
@@ -563,8 +580,8 @@ void DetectionWorker::finishUnit ( DetectionTask& task, const FrameHandlePtr& ha
 	}
 
 	// 当前 Task 内部的单元进度（Job 级的 task 计数由 Manager 维护）
-	const int done = task.shared->currentUnitDone.fetch_add ( 1, std::memory_order_relaxed ) + 1;
-	const int total = task.shared->currentUnitTotal.load ( std::memory_order_relaxed );
+	const int done = task.shared->currentUnitDone.fetch_add ( 1, std::memory_order_acq_rel ) + 1;
+	const int total = task.shared->currentUnitTotal.load ( std::memory_order_acquire );
 
 	// 百分比变化才上报。摄像头 total 恒为 0，percent 恒为 -1，
 	// 只会在第一个单元时上报一次（lastReportedPercent 初值 -2），用来通知上层"任务已开跑"。
